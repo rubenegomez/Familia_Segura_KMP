@@ -179,7 +179,7 @@ async def start_trip(
         channels,
         AlertPayload(
             event_type="TRIP_STARTED",
-            title="Viaje iniciado",
+            title=f"{current_member.display_name} inició un viaje",
             body=f"{current_member.display_name} salió hacia {dest_label} (ETA {payload.eta_minutes} min).",
             trip_id=trip.id,
             sender_name=current_member.display_name,
@@ -300,7 +300,7 @@ async def arrive_trip(
         channels,
         AlertPayload(
             event_type="ARRIVED",
-            title="Llegué bien",
+            title=f"{current_member.display_name} llegó bien",
             body=f"{current_member.display_name} llegó bien a {trip.dest_label}.",
             trip_id=trip.id,
             sender_name=current_member.display_name,

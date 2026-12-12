@@ -85,3 +85,14 @@ data class AppPreferences(
     val accessibleMode: Boolean = false,
     val soundEnabled: Boolean = true,
 )
+
+@Serializable
+data class EmergencyContact(
+    val name: String = "",
+    val phone: String = "",
+) {
+    fun phoneDigits(): String = phone.filter { it.isDigit() }
+
+    val isConfigured: Boolean
+        get() = phoneDigits().length >= 8
+}

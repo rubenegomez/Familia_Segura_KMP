@@ -283,15 +283,19 @@ def create_external_contact(
         web_push_url = f"{base_url}/familia/join/{link_token}"
         target_link = web_push_url
     else:
-        if settings.telegram_bot_username:
-            telegram_url = f"https://t.me/{settings.telegram_bot_username}?start={link_token}"
+        bot_username = settings.telegram_bot_username.strip().lstrip("@")
+        if bot_username:
+            telegram_url = f"https://t.me/{bot_username}?start={link_token}"
             target_link = telegram_url
         else:
             target_link = link_token
 
+    circle = db.get(Circle, current_member.circle_id)
+    circle_name = circle.name if circle else "Familia Segura"
     share_msg = (
-        f"Hola {contact.display_name}, te agregué a nuestro círculo en Familia Segura "
-        f"para recibir avisos de llegada y SOS. Activá los avisos acá: {target_link}"
+        f"Hola {contact.display_name}, soy {current_member.display_name}. "
+        f"Te agregué al círculo '{circle_name}' en Familia Segura para avisarte cuando salgo, "
+        f"llego bien o en SOS. Activá los avisos acá: {target_link}"
     )
     whatsapp_share_url = f"https://wa.me/?text={quote(share_msg)}"
 

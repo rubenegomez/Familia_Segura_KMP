@@ -44,6 +44,8 @@ interface SecureStorage {
     fun getAuthToken(): String?
     fun saveServerUrl(url: String)
     fun getServerUrl(): String?
+    fun saveEmergencyContact(name: String, phone: String)
+    fun getEmergencyContact(): Pair<String, String>
     fun clear()
 }
 
@@ -64,6 +66,11 @@ interface AlertSoundController {
 
 interface WhatsAppShareLauncher {
     fun shareText(message: String)
+    fun shareTextToPhone(phoneDigits: String?, message: String)
+}
+
+interface EmergencyDialer {
+    fun dial(phone: String)
 }
 
 expect fun provideSecureStorage(): SecureStorage
@@ -71,6 +78,7 @@ expect fun provideLocationTracker(): LocationTracker
 expect fun provideGeofenceEngine(): GeofenceEngine
 expect fun provideAlertSoundController(): AlertSoundController
 expect fun provideWhatsAppShareLauncher(): WhatsAppShareLauncher
+expect fun provideEmergencyDialer(): EmergencyDialer
 
 @Composable
 expect fun MapPickerView(

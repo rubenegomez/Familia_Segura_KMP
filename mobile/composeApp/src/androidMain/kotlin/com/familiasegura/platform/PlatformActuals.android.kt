@@ -146,6 +146,19 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
 
     override fun getServerUrl(): String? = prefs.getString(KEY_SERVER_URL, null)
 
+    override fun saveEmergencyContact(name: String, phone: String) {
+        prefs.edit()
+            .putString(KEY_EMERGENCY_NAME, name)
+            .putString(KEY_EMERGENCY_PHONE, phone)
+            .apply()
+    }
+
+    override fun getEmergencyContact(): Pair<String, String> {
+        val name = prefs.getString(KEY_EMERGENCY_NAME, "").orEmpty()
+        val phone = prefs.getString(KEY_EMERGENCY_PHONE, "").orEmpty()
+        return name to phone
+    }
+
     override fun clear() {
         val currentUrl = getServerUrl()
         prefs.edit().clear().apply()
@@ -196,6 +209,8 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
         private const val KEY_AUTH_TOKEN = "auth_token_enc"
         private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_EMERGENCY_NAME = "emergency_name"
+        private const val KEY_EMERGENCY_PHONE = "emergency_phone"
     }
 }
 
@@ -280,8 +295,26 @@ private class AndroidAlertSoundController(private val context: Context) : AlertS
 
 private class AndroidWhatsAppShareLauncher(private val context: Context) : WhatsAppShareLauncher {
     override fun shareText(message: String) {
+        shareTextToPhone(null, message)
+    }
+
+    override fun shareTextToPhone(phoneDigits: String?, message: String) {
+        val cleanPhone = phoneDigits?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }
+        val base = if (cleanPhone != null) "https://wa.me/$cleanPhone" else "https://wa.me/"
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            data = Uri.parse("https://wa.me/?text=${Uri.encode(message)}")
+            data = Uri.parse("$base?text=${Uri.encode(message)}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+}
+
+private class AndroidEmergencyDialer(private val context: Context) : EmergencyDialer {
+    override fun dial(phone: String) {
+        val clean = phone.filter { it.isDigit() || it == '+' }
+        if (clean.isEmpty()) return
+        val intent = Intent(Intent.ACTION_DIAL).apply {
+            data = Uri.parse("tel:$clean")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }
@@ -299,6 +332,9 @@ actual fun provideAlertSoundController(): AlertSoundController =
 
 actual fun provideWhatsAppShareLauncher(): WhatsAppShareLauncher =
     AndroidWhatsAppShareLauncher(AndroidPlatformHolder.appContext)
+
+actual fun provideEmergencyDialer(): EmergencyDialer =
+    AndroidEmergencyDialer(AndroidPlatformHolder.appContext)
 
 @Composable
 actual fun MapPickerView(

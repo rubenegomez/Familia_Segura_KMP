@@ -74,7 +74,7 @@ async def check_overdue_trips(
 
         payload = AlertPayload(
             event_type="ETA_OVERDUE",
-            title="Tiempo estimado vencido",
+            title=f"{sender_name}: tiempo estimado vencido",
             body=f"{sender_name} no registró llegada a {trip.dest_label}.",
             trip_id=trip.id,
             sender_name=sender_name,

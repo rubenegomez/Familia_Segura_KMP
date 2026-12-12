@@ -96,7 +96,7 @@ async def trigger_sos(
         channels,
         AlertPayload(
             event_type="SOS",
-            title="ALERTA SOS FAMILIAR",
+            title=f"ALERTA SOS — {current_member.display_name}",
             body=body,
             trip_id=trip.id if trip else None,
             sender_name=current_member.display_name,
@@ -152,7 +152,7 @@ async def cancel_sos(
         channels,
         AlertPayload(
             event_type="SOS_CANCELLED",
-            title="SOS cancelado",
+            title=f"{current_member.display_name} canceló el SOS",
             body=f"{current_member.display_name} canceló la alerta SOS y confirmó estar a salvo.",
             trip_id=trip.id if trip else None,
             sender_name=current_member.display_name,
@@ -200,7 +200,7 @@ async def ack_sos(
         channels,
         AlertPayload(
             event_type="SOS_ACK",
-            title="Alerta atendida",
+            title=f"{current_member.display_name} ya vio la alerta",
             body=f"{current_member.display_name} ya vio la alerta y está respondiendo.",
             trip_id=orig_alert.trip_id,
             sender_name=current_member.display_name,

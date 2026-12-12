@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.SafetyRepository
+import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.trip.SafetyState
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.screens.CircleScreen
@@ -218,11 +219,13 @@ fun App() {
                 ) {
                     SosBanner(
                         safetyState = state.safetyState,
+                        emergencyContact = state.emergencyContact,
                         minHeightDp = btnMinHeight.value,
                         onStartSos = { repository.startSosCountdown() },
                         onCancelCountdown = { repository.cancelSosCountdown() },
                         onCancelActiveSos = { repository.cancelActiveSos() },
                         onShareSosWhatsApp = { repository.shareSosOnWhatsApp() },
+                        onDialEmergency = { repository.dialEmergencyContact() },
                     )
 
                     val feedback = state.errorMessage ?: state.infoMessage
@@ -280,6 +283,9 @@ fun App() {
                         MainTab.SETTINGS -> SettingsScreen(
                             state = state,
                             onPreferencesChanged = { repository.updatePreferences(it) },
+                            onSaveEmergencyContact = { name, phone ->
+                                repository.updateEmergencyContact(name, phone)
+                            },
                             onSaveServerUrl = { repository.updateServerUrl(it) },
                             onTestHealth = { repository.testHealth() },
                             onFlushOutbox = { repository.flushOutboxNow() },
@@ -296,11 +302,13 @@ fun App() {
 @Composable
 private fun SosBanner(
     safetyState: SafetyState,
+    emergencyContact: EmergencyContact,
     minHeightDp: Float,
     onStartSos: () -> Unit,
     onCancelCountdown: () -> Unit,
     onCancelActiveSos: () -> Unit,
     onShareSosWhatsApp: () -> Unit,
+    onDialEmergency: () -> Unit,
 ) {
     val btnShape = RoundedCornerShape(16.dp)
     when (safetyState) {
@@ -342,12 +350,40 @@ private fun SosBanner(
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onError,
                     )
-                    OutlinedButton(
-                        onClick = onShareSosWhatsApp,
-                        shape = btnShape,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
-                    ) {
-                        Text("Enviar SOS por WhatsApp", color = MaterialTheme.colorScheme.onError)
+                    if (emergencyContact.isConfigured) {
+                        OutlinedButton(
+                            onClick = onShareSosWhatsApp,
+                            shape = btnShape,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
+                        ) {
+                            Text(
+                                "Enviar SOS por WhatsApp a ${emergencyContact.name}",
+                                color = MaterialTheme.colorScheme.onError,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onDialEmergency,
+                            shape = btnShape,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
+                        ) {
+                            Text(
+                                "Llamar a ${emergencyContact.name}",
+                                color = MaterialTheme.colorScheme.onError,
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onShareSosWhatsApp,
+                            shape = btnShape,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
+                        ) {
+                            Text("Enviar SOS por WhatsApp", color = MaterialTheme.colorScheme.onError)
+                        }
+                        Text(
+                            "Tip: configurá un contacto de emergencia en Ajustes para abrir directo su WhatsApp o llamarlo.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onError,
+                        )
                     }
                     OutlinedButton(
                         onClick = onCancelActiveSos,

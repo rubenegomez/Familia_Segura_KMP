@@ -20,6 +20,7 @@ import com.familiasegura.data.remote.TripStartDto
 import com.familiasegura.data.remote.UpdateDeviceDto
 import com.familiasegura.domain.model.ActiveTripState
 import com.familiasegura.domain.model.AppPreferences
+import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.Place
 import com.familiasegura.domain.model.PlaceCategory
@@ -28,6 +29,7 @@ import com.familiasegura.domain.trip.SafetyState
 import com.familiasegura.domain.trip.TripStateMachine
 import com.familiasegura.platform.AlertSoundController
 import com.familiasegura.platform.DeviceLocationSample
+import com.familiasegura.platform.EmergencyDialer
 import com.familiasegura.platform.GeofenceEngine
 import com.familiasegura.platform.LocationEventBridge
 import com.familiasegura.platform.LocationTracker
@@ -37,6 +39,7 @@ import com.familiasegura.platform.createDatabaseDriver
 import com.familiasegura.platform.currentEpochSeconds
 import com.familiasegura.platform.currentPlatformName
 import com.familiasegura.platform.provideAlertSoundController
+import com.familiasegura.platform.provideEmergencyDialer
 import com.familiasegura.platform.provideGeofenceEngine
 import com.familiasegura.platform.provideLocationTracker
 import com.familiasegura.platform.provideSecureStorage
@@ -67,6 +70,7 @@ data class AppUiState(
     val circleTrips: List<TripDto> = emptyList(),
     val safetyState: SafetyState = SafetyState.Idle,
     val preferences: AppPreferences = AppPreferences(),
+    val emergencyContact: EmergencyContact = EmergencyContact(),
     val lastExternalLink: ExternalContactLinkDto? = null,
     val serverBaseUrl: String = ApiClient.DEFAULT_BASE_URL,
     val pendingOutboxCount: Int = 0,
@@ -83,6 +87,7 @@ class SafetyRepository(
     private val geofenceEngine: GeofenceEngine = provideGeofenceEngine(),
     private val soundController: AlertSoundController = provideAlertSoundController(),
     private val whatsAppShare: WhatsAppShareLauncher = provideWhatsAppShareLauncher(),
+    private val emergencyDialer: EmergencyDialer = provideEmergencyDialer(),
 ) {
     private val db = FamiliaSeguraDb(createDatabaseDriver())
     private val queries = db.familiaSeguraQueries
@@ -107,9 +112,13 @@ class SafetyRepository(
     )
 
     private val _uiState = MutableStateFlow(
-        AppUiState(
-            serverBaseUrl = secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL,
-        ),
+        run {
+            val (emName, emPhone) = secureStorage.getEmergencyContact()
+            AppUiState(
+                serverBaseUrl = secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL,
+                emergencyContact = EmergencyContact(name = emName, phone = emPhone),
+            )
+        },
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -699,41 +708,66 @@ class SafetyRepository(
         }
     }
 
+    fun updateEmergencyContact(name: String, phone: String) {
+        val cleanName = name.trim()
+        val cleanPhone = phone.trim()
+        secureStorage.saveEmergencyContact(cleanName, cleanPhone)
+        _uiState.update {
+            it.copy(
+                emergencyContact = EmergencyContact(name = cleanName, phone = cleanPhone),
+                infoMessage = "Contacto de emergencia guardado",
+            )
+        }
+    }
+
+    fun dialEmergencyContact() {
+        val contact = _uiState.value.emergencyContact
+        if (contact.isConfigured) {
+            emergencyDialer.dial(contact.phone)
+        }
+    }
+
     fun shareTextOnWhatsApp(message: String) {
         whatsAppShare.shareText(message)
     }
 
     fun shareCurrentTripOnWhatsApp() {
         val name = _uiState.value.session?.displayName ?: "Yo"
+        val circleName = _uiState.value.session?.circleName ?: "Familia Segura"
         val msg = when (val st = _uiState.value.safetyState) {
             is SafetyState.TripActive -> {
                 val loc = st.lastSample?.let {
                     " Ubicación actual: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
                 } ?: ""
-                "Hola, soy $name. Salí hacia ${st.trip.destLabel} (ETA ${st.trip.etaMinutes} min).$loc"
+                "[Familia Segura] Hola, soy $name ($circleName). Salí hacia ${st.trip.destLabel} (ETA ${st.trip.etaMinutes} min).$loc"
             }
 
             is SafetyState.TripOverdue -> {
-                "Hola, soy $name. Mi viaje hacia ${st.trip.destLabel} superó el ETA."
+                "[Familia Segura] Hola, soy $name ($circleName). Mi viaje hacia ${st.trip.destLabel} superó el tiempo estimado."
             }
 
-            is SafetyState.TripArrived -> "Hola, soy $name. ¡Ya llegué bien a ${st.destLabel}!"
-            else -> "Hola, te escribo desde Familia Segura."
+            is SafetyState.TripArrived -> "[Familia Segura] Hola, soy $name ($circleName). ¡Ya llegué bien a ${st.destLabel}!"
+            else -> "[Familia Segura] Hola, soy $name ($circleName)."
         }
         whatsAppShare.shareText(msg)
     }
 
     fun shareSosOnWhatsApp() {
         val name = _uiState.value.session?.displayName ?: "Familiar"
+        val circleName = _uiState.value.session?.circleName ?: "Familia Segura"
         val sample = when (val st = _uiState.value.safetyState) {
             is SafetyState.SosActive -> st.lastSample
             is SafetyState.SosCountdown -> st.lastSample
             else -> null
         }
         val loc = sample?.let {
-            " https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
+            " Ubicación: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
         } ?: ""
-        whatsAppShare.shareText("¡ALERTA SOS! Soy $name, necesito ayuda urgente.$loc")
+        val emergencyDigits = _uiState.value.emergencyContact.takeIf { it.isConfigured }?.phoneDigits()
+        whatsAppShare.shareTextToPhone(
+            phoneDigits = emergencyDigits,
+            message = "[Familia Segura] ¡ALERTA SOS! Soy $name ($circleName), necesito ayuda urgente.$loc",
+        )
     }
 
     fun logout() {

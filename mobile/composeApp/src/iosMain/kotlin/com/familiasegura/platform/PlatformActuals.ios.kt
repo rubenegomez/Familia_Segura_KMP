@@ -65,8 +65,21 @@ private class IosSecureStorage : SecureStorage {
     override fun getServerUrl(): String? =
         defaults.stringForKey("familia_segura_server_url")
 
+    override fun saveEmergencyContact(name: String, phone: String) {
+        defaults.setObject(name, forKey = "familia_segura_emergency_name")
+        defaults.setObject(phone, forKey = "familia_segura_emergency_phone")
+    }
+
+    override fun getEmergencyContact(): Pair<String, String> {
+        val name = defaults.stringForKey("familia_segura_emergency_name").orEmpty()
+        val phone = defaults.stringForKey("familia_segura_emergency_phone").orEmpty()
+        return name to phone
+    }
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
+        defaults.removeObjectForKey("familia_segura_emergency_name")
+        defaults.removeObjectForKey("familia_segura_emergency_phone")
     }
 }
 
@@ -182,7 +195,24 @@ private class IosAlertSoundStub : AlertSoundController {
 
 private class IosWhatsAppShareLauncher : WhatsAppShareLauncher {
     override fun shareText(message: String) {
-        val url = NSURL.URLWithString("https://wa.me/")
+        shareTextToPhone(null, message)
+    }
+
+    override fun shareTextToPhone(phoneDigits: String?, message: String) {
+        val cleanPhone = phoneDigits?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }
+        val base = if (cleanPhone != null) "https://wa.me/$cleanPhone" else "https://wa.me/"
+        val url = NSURL.URLWithString(base)
+        if (url != null) {
+            UIApplication.sharedApplication.openURL(url)
+        }
+    }
+}
+
+private class IosEmergencyDialer : EmergencyDialer {
+    override fun dial(phone: String) {
+        val clean = phone.filter { it.isDigit() || it == '+' }
+        if (clean.isEmpty()) return
+        val url = NSURL.URLWithString("tel://$clean")
         if (url != null) {
             UIApplication.sharedApplication.openURL(url)
         }
@@ -198,6 +228,8 @@ actual fun provideGeofenceEngine(): GeofenceEngine = IosGeofenceEngine()
 actual fun provideAlertSoundController(): AlertSoundController = IosAlertSoundStub()
 
 actual fun provideWhatsAppShareLauncher(): WhatsAppShareLauncher = IosWhatsAppShareLauncher()
+
+actual fun provideEmergencyDialer(): EmergencyDialer = IosEmergencyDialer()
 
 @Composable
 actual fun MapPickerView(
