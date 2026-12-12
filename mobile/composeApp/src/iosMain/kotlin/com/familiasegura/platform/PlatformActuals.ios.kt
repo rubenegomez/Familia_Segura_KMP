@@ -44,6 +44,10 @@ actual fun requestRuntimePermissions() {
     IosLocationCoordinator.shared.requestPermissions()
 }
 
+actual fun fetchCurrentLocation(onResult: (GeoPoint?) -> Unit) {
+    IosLocationCoordinator.shared.fetchSingleLocation(onResult)
+}
+
 private class IosSecureStorage : SecureStorage {
     private val defaults = NSUserDefaults.standardUserDefaults
 
@@ -72,12 +76,27 @@ private class IosLocationCoordinator : NSObject(), CLLocationManagerDelegateProt
         distanceFilter = 20.0
     }
 
+    private var pendingOneShotCallback: ((GeoPoint?) -> Unit)? = null
+
     init {
         manager.delegate = this
     }
 
     fun requestPermissions() {
         manager.requestWhenInUseAuthorization()
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    fun fetchSingleLocation(onResult: (GeoPoint?) -> Unit) {
+        manager.requestWhenInUseAuthorization()
+        val cached = manager.location
+        if (cached != null) {
+            val pt = cached.coordinate.useContents { GeoPoint(latitude, longitude) }
+            onResult(pt)
+            return
+        }
+        pendingOneShotCallback = onResult
+        manager.requestLocation()
     }
 
     fun startTracking() {
@@ -113,6 +132,10 @@ private class IosLocationCoordinator : NSObject(), CLLocationManagerDelegateProt
     override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
         val loc = didUpdateLocations.lastOrNull() as? CLLocation ?: return
         val point = loc.coordinate.useContents { GeoPoint(latitude, longitude) }
+        pendingOneShotCallback?.let { cb ->
+            pendingOneShotCallback = null
+            cb(point)
+        }
         UIDevice.currentDevice.batteryMonitoringEnabled = true
         val rawBattery = UIDevice.currentDevice.batteryLevel
         val batteryPct = if (rawBattery >= 0f) (rawBattery * 100f).toInt() else null

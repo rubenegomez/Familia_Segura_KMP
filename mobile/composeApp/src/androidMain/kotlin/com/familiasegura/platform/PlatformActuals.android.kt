@@ -1,5 +1,6 @@
 package com.familiasegura.platform
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -11,13 +12,22 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.MotionEvent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -30,10 +40,12 @@ import com.familiasegura.domain.model.GeoPoint
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -48,6 +60,7 @@ object AndroidPlatformHolder {
         private set
 
     var onRequestRuntimePermissions: (() -> Unit)? = null
+    var onPermissionsGranted: (() -> Unit)? = null
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -70,6 +83,40 @@ actual fun currentPlatformName(): String = "ANDROID"
 
 actual fun requestRuntimePermissions() {
     AndroidPlatformHolder.onRequestRuntimePermissions?.invoke()
+}
+
+@SuppressLint("MissingPermission")
+actual fun fetchCurrentLocation(onResult: (GeoPoint?) -> Unit) {
+    val context = AndroidPlatformHolder.appContext
+    if (!LocationForegroundService.hasLocationPermission(context)) {
+        AndroidPlatformHolder.onPermissionsGranted = { fetchCurrentLocation(onResult) }
+        requestRuntimePermissions()
+        return
+    }
+    val client = LocationServices.getFusedLocationProviderClient(context)
+    try {
+        client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+            .addOnSuccessListener { loc ->
+                if (loc != null) {
+                    onResult(GeoPoint(loc.latitude, loc.longitude))
+                } else {
+                    client.lastLocation
+                        .addOnSuccessListener { last ->
+                            onResult(last?.let { GeoPoint(it.latitude, it.longitude) })
+                        }
+                        .addOnFailureListener { onResult(null) }
+                }
+            }
+            .addOnFailureListener {
+                client.lastLocation
+                    .addOnSuccessListener { last ->
+                        onResult(last?.let { GeoPoint(it.latitude, it.longitude) })
+                    }
+                    .addOnFailureListener { onResult(null) }
+            }
+    } catch (_: SecurityException) {
+        onResult(null)
+    }
 }
 
 private class AndroidSecureStorage(private val context: Context) : SecureStorage {
@@ -260,6 +307,8 @@ actual fun MapPickerView(
     onCenterChanged: (GeoPoint) -> Unit,
     modifier: Modifier,
 ) {
+    var lastAppliedCenter by remember { mutableStateOf<GeoPoint?>(null) }
+
     Box(modifier = modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
@@ -269,12 +318,23 @@ actual fun MapPickerView(
                     onCreate(null)
                     onStart()
                     onResume()
+                    setOnTouchListener { v, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                                v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                        false
+                    }
                     getMapAsync { map ->
                         map.setStyle(Style.Builder().fromUri(OPENFREEMAP_STYLE_URL))
                         map.cameraPosition = CameraPosition.Builder()
                             .target(LatLng(center.lat, center.lng))
-                            .zoom(15.0)
+                            .zoom(16.0)
                             .build()
+                        lastAppliedCenter = center
                         map.addOnMapClickListener { point ->
                             onCenterChanged(GeoPoint(point.latitude, point.longitude))
                             true
@@ -283,11 +343,16 @@ actual fun MapPickerView(
                 }
             },
             update = { mapView ->
-                mapView.getMapAsync { map ->
-                    map.cameraPosition = CameraPosition.Builder()
-                        .target(LatLng(center.lat, center.lng))
-                        .zoom(15.0)
-                        .build()
+                if (lastAppliedCenter != center) {
+                    lastAppliedCenter = center
+                    mapView.getMapAsync { map ->
+                        map.animateCamera(
+                            CameraUpdateFactory.newLatLngZoom(
+                                LatLng(center.lat, center.lng),
+                                16.0,
+                            ),
+                        )
+                    }
                 }
             },
             onRelease = { mapView ->
@@ -297,8 +362,17 @@ actual fun MapPickerView(
             },
         )
 
+        Icon(
+            imageVector = Icons.Default.Place,
+            contentDescription = "Pin seleccionado",
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(36.dp),
+        )
+
         Surface(
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
             shape = MaterialTheme.shapes.small,
             modifier = Modifier
                 .align(Alignment.TopStart)

@@ -13,7 +13,15 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { _ -> }
+    ) { results ->
+        val locationGranted =
+            results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (locationGranted) {
+            AndroidPlatformHolder.onPermissionsGranted?.invoke()
+            AndroidPlatformHolder.onPermissionsGranted = null
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,6 +36,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         AndroidPlatformHolder.onRequestRuntimePermissions = null
+        AndroidPlatformHolder.onPermissionsGranted = null
         super.onDestroy()
     }
 

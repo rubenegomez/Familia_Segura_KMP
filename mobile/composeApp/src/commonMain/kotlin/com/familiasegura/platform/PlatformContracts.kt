@@ -37,6 +37,8 @@ expect fun currentPlatformName(): String
 
 expect fun requestRuntimePermissions()
 
+expect fun fetchCurrentLocation(onResult: (GeoPoint?) -> Unit)
+
 interface SecureStorage {
     fun saveAuthToken(token: String)
     fun getAuthToken(): String?

@@ -66,4 +66,21 @@ class ApiDtosTest {
         assertEquals("TELEGRAM", ext.channelType)
         assertEquals("https://t.me/FamiliaSeguraBot?start=tok123", ext.telegramUrl)
     }
+
+    @Test
+    fun deserializesNominatimAddressResults() {
+        val nominatimJson = """
+            [
+              {
+                "display_name": "Obelisco, Avenida 9 de Julio, Buenos Aires, Argentina",
+                "lat": "-34.6037389",
+                "lon": "-58.3815704"
+              }
+            ]
+        """.trimIndent()
+        val parsed = json.decodeFromString<List<NominatimPlaceDto>>(nominatimJson)
+        assertEquals(1, parsed.size)
+        assertEquals(-34.6037389, parsed.first().lat.toDouble(), absoluteTolerance = 0.0001)
+        assertEquals(-58.3815704, parsed.first().lon.toDouble(), absoluteTolerance = 0.0001)
+    }
 }

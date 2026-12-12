@@ -1,40 +1,59 @@
 package com.familiasegura.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.familiasegura.data.remote.AddressSearchResult
+import com.familiasegura.data.remote.GeocodingClient
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.PlaceCategory
 import com.familiasegura.platform.MapPickerView
+import com.familiasegura.platform.fetchCurrentLocation
 import com.familiasegura.ui.theme.LocalAccessibleMode
 import com.familiasegura.ui.theme.familiaTextFieldColors
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,6 +70,58 @@ fun PlacesScreen(
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(PlaceCategory.HOME) }
     var radiusMeters by remember { mutableStateOf(150) }
+    var locating by remember { mutableStateOf(false) }
+    var locationStatus by remember { mutableStateOf<String?>(null) }
+
+    val geocodingClient = remember { GeocodingClient() }
+    val searchScope = rememberCoroutineScope()
+    var searchQuery by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var searchResults by remember { mutableStateOf<List<AddressSearchResult>>(emptyList()) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { geocodingClient.close() }
+    }
+
+    fun runAddressSearch() {
+        if (searching || searchQuery.trim().length < 3) return
+        searching = true
+        searchError = null
+        searchScope.launch {
+            runCatching { geocodingClient.search(searchQuery) }
+                .onSuccess { results ->
+                    searching = false
+                    searchResults = results
+                    if (results.isEmpty()) {
+                        searchError = "No se encontraron resultados para esa dirección"
+                    }
+                }
+                .onFailure { err ->
+                    searching = false
+                    searchResults = emptyList()
+                    searchError = err.message ?: "Error buscando dirección"
+                }
+        }
+    }
+
+    fun centerOnCurrentLocation() {
+        locating = true
+        locationStatus = "Obteniendo tu ubicación GPS..."
+        fetchCurrentLocation { point ->
+            locating = false
+            if (point != null) {
+                center = point
+                locationStatus = "Mapa centrado en tu ubicación actual"
+            } else {
+                locationStatus = "No se pudo obtener ubicación (revisá GPS y permisos)"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        centerOnCurrentLocation()
+    }
 
     Column(
         modifier = modifier
@@ -59,17 +130,118 @@ fun PlacesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Lugares frecuentes (OpenFreeMap)", style = MaterialTheme.typography.titleLarge)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Buscar dirección o lugar") },
+                placeholder = { Text("Ej: Av. Corrientes 1234, Córdoba") },
+                colors = familiaTextFieldColors(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { runAddressSearch() }),
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = { runAddressSearch() },
+                enabled = !searching && searchQuery.trim().length >= 3,
+                modifier = Modifier.heightIn(min = btnHeight),
+            ) {
+                Icon(Icons.Default.Search, contentDescription = "Buscar")
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(if (searching) "..." else "Buscar")
+            }
+        }
+
+        if (searchError != null) {
+            Text(
+                searchError!!,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (searchResults.isNotEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Tocá un resultado para mover el pin:", style = MaterialTheme.typography.labelLarge)
+                    searchResults.forEach { result ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    center = result.point
+                                    searchResults = emptyList()
+                                    searchError = null
+                                    locationStatus = "Pin movido a: ${result.displayName.take(60)}"
+                                },
+                        ) {
+                            Text(
+                                text = result.displayName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Text(
-            "Tocá el mapa para mover el pin. Coordenadas: ${center.lat}, ${center.lng}",
+            "Tocá el mapa para ajustar el pin. Coordenadas: ${center.lat}, ${center.lng}",
             style = MaterialTheme.typography.bodyMedium,
         )
 
-        MapPickerView(
-            center = center,
-            radiusMeters = radiusMeters,
-            onCenterChanged = { center = it },
-            modifier = Modifier.fillMaxWidth().height(250.dp),
-        )
+        Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+            MapPickerView(
+                center = center,
+                radiusMeters = radiusMeters,
+                onCenterChanged = {
+                    center = it
+                    locationStatus = null
+                },
+                modifier = Modifier.matchParentSize(),
+            )
+            SmallFloatingActionButton(
+                onClick = { if (!locating) centerOnCurrentLocation() },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+            ) {
+                Icon(Icons.Default.MyLocation, contentDescription = "Centrar en mi ubicación")
+            }
+        }
+
+        OutlinedButton(
+            onClick = { centerOnCurrentLocation() },
+            enabled = !locating,
+            modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+        ) {
+            Icon(Icons.Default.MyLocation, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(if (locating) "Buscando ubicación..." else "Centrar en mi ubicación")
+        }
+
+        if (locationStatus != null) {
+            Text(
+                locationStatus!!,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
 
         OutlinedTextField(
             value = name,
