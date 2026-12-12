@@ -11,6 +11,16 @@ Aplicación nativa de seguridad familiar (**Kotlin Multiplatform + Compose Multi
   - Canales desacoplados (`NotificationChannel`): `FCM`, `WEB_PUSH` (compartible por WhatsApp a \$0), `TELEGRAM` opcional, y adapters preparados para `WHATSAPP_CLOUD` y `SMS`.
 - `.github/workflows/`: CI de backend + Android (`ubuntu-latest`) y framework iOS (`macos-14`).
 
+## Endpoints API (Fase 2)
+
+- **Salud:** `GET /api/familia/health`
+- **Círculos y contactos:** `POST /api/familia/circles`, `POST /api/familia/circles/join` (con rate-limit), `GET /api/familia/circles/me`, `POST /api/familia/circles/invite/rotate`, `POST /api/familia/circles/contacts/external`, `PATCH /api/familia/members/me/device`
+- **Lugares frecuentes:** `GET|POST /api/familia/places`, `PATCH|DELETE /api/familia/places/{place_id}` (máx. 15 por círculo)
+- **Viajes:** `POST /api/familia/trips`, `GET /api/familia/trips/active`, `GET /api/familia/trips/circle`, `POST /api/familia/trips/{trip_id}/heartbeat|arrive|cancel`
+- **SOS:** `POST /api/familia/sos/trigger|cancel|ack`
+- **Web Push:** `GET /familia/join/{link_token}`, `GET /familia/sw.js`, `POST /api/familia/webpush/subscribe/{link_token}`
+- **Telegram Bot:** `POST /api/familia/telegram/webhook` (`/start <token>` y `callback_query` `sos_ack:<alert_id>`)
+
 ## Esquema de Datos Mínimo (Backend)
 
 1. `circles`: círculos familiares y código de invitación de 6 caracteres con expiración.

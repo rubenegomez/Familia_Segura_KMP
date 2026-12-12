@@ -5,10 +5,19 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models import AlertEvent, Member, MemberChannel, Trip, TripRecipient
-from app.services.notifier import AlertPayload, NotificationDispatcher
+from app.models import AlertEvent, Member, Trip, TripRecipient
+from app.services.notifier import (
+    AlertPayload,
+    NotificationDispatcher,
+    build_osm_url,
+    resolve_target_channels,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
 async def check_overdue_trips(
@@ -17,16 +26,16 @@ async def check_overdue_trips(
     now: datetime | None = None,
 ) -> int:
     """Detecta viajes ACTIVE con ETA vencido, registra alerta y notifica destinatarios."""
-    current = now or datetime.now(timezone.utc)
-    overdue_trips = list(
+    current = _ensure_utc(now) if now is not None else datetime.now(timezone.utc)
+    candidates = list(
         db.scalars(
             select(Trip).where(
                 Trip.status == "ACTIVE",
-                Trip.eta_at <= current,
                 Trip.overdue_notified_at.is_(None),
             )
         )
     )
+    overdue_trips = [t for t in candidates if _ensure_utc(t.eta_at) <= current]
     if not overdue_trips:
         return 0
 
@@ -56,27 +65,11 @@ async def check_overdue_trips(
                 select(TripRecipient.member_id).where(TripRecipient.trip_id == trip.id)
             )
         )
-        if not recipient_ids:
-            recipient_ids = list(
-                db.scalars(
-                    select(Member.id).where(
-                        Member.circle_id == trip.circle_id,
-                        Member.id != trip.member_id,
-                    )
-                )
-            )
-
-        target_channels = (
-            list(
-                db.scalars(
-                    select(MemberChannel).where(
-                        MemberChannel.member_id.in_(recipient_ids),
-                        MemberChannel.enabled.is_(True),
-                    )
-                )
-            )
-            if recipient_ids
-            else []
+        target_channels = resolve_target_channels(
+            db=db,
+            circle_id=trip.circle_id,
+            exclude_member_id=trip.member_id,
+            recipient_ids=recipient_ids or None,
         )
 
         payload = AlertPayload(
@@ -89,6 +82,8 @@ async def check_overdue_trips(
             lng=trip.last_lng,
             battery_pct=trip.last_battery_pct,
             is_critical=True,
+            alert_id=alert.id,
+            map_url=build_osm_url(trip.last_lat, trip.last_lng),
         )
         await dispatcher.dispatch(target_channels, payload)
         notified_count += 1

@@ -5,9 +5,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import httpx
+from fastapi import Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.models import MemberChannel
+from app.models import Member, MemberChannel
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +26,45 @@ class AlertPayload:
     lng: float | None = None
     battery_pct: int | None = None
     is_critical: bool = False
+    alert_id: str | None = None
+    map_url: str | None = None
+
+
+def build_osm_url(lat: float | None, lng: float | None) -> str | None:
+    if lat is None or lng is None:
+        return None
+    return f"https://www.openstreetmap.org/?mlat={lat}&mlon={lng}#map=16/{lat}/{lng}"
+
+
+def resolve_target_channels(
+    db: Session,
+    circle_id: str,
+    exclude_member_id: str,
+    recipient_ids: list[str] | None = None,
+) -> list[MemberChannel]:
+    """Devuelve canales habilitados de los destinatarios o del resto del círculo."""
+    if recipient_ids:
+        target_member_ids = [mid for mid in recipient_ids if mid != exclude_member_id]
+    else:
+        target_member_ids = list(
+            db.scalars(
+                select(Member.id).where(
+                    Member.circle_id == circle_id,
+                    Member.id != exclude_member_id,
+                )
+            )
+        )
+    if not target_member_ids:
+        return []
+    return list(
+        db.scalars(
+            select(MemberChannel).where(
+                MemberChannel.member_id.in_(target_member_ids),
+                MemberChannel.enabled.is_(True),
+                MemberChannel.destination.is_not(None),
+            )
+        )
+    )
 
 
 class NotificationChannel(ABC):
@@ -85,8 +127,10 @@ class WebPushChannel(NotificationChannel):
                     "body": payload.body,
                     "event_type": payload.event_type,
                     "trip_id": payload.trip_id,
+                    "alert_id": payload.alert_id,
                     "lat": payload.lat,
                     "lng": payload.lng,
+                    "map_url": payload.map_url,
                     "is_critical": payload.is_critical,
                 }
             )
@@ -117,10 +161,26 @@ class TelegramChannel(NotificationChannel):
         if payload.battery_pct is not None:
             text += f"\nBatería: {payload.battery_pct}%"
         try:
+            msg_payload: dict = {
+                "chat_id": channel.destination,
+                "text": text,
+                "parse_mode": "Markdown",
+            }
+            if payload.is_critical and payload.alert_id:
+                msg_payload["reply_markup"] = {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "✅ Ya vi la alerta",
+                                "callback_data": f"sos_ack:{payload.alert_id}",
+                            }
+                        ]
+                    ]
+                }
             async with httpx.AsyncClient(timeout=8.0) as client:
                 resp = await client.post(
                     f"{base_url}/sendMessage",
-                    json={"chat_id": channel.destination, "text": text, "parse_mode": "Markdown"},
+                    json=msg_payload,
                 )
                 if resp.status_code >= 400:
                     return False
@@ -202,3 +262,11 @@ def build_default_dispatcher(settings: Settings | None = None) -> NotificationDi
             SmsChannel(cfg),
         ]
     )
+
+
+def get_dispatcher(request: Request) -> NotificationDispatcher:
+    dispatcher = getattr(request.app.state, "dispatcher", None)
+    if dispatcher is None:
+        dispatcher = build_default_dispatcher()
+        request.app.state.dispatcher = dispatcher
+    return dispatcher

@@ -1,0 +1,340 @@
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import Settings, get_settings
+from app.db import get_db
+from app.models import Circle, Member, MemberChannel
+from app.schemas import (
+    AuthSessionResponse,
+    ChannelOut,
+    CircleDetailResponse,
+    CreateCircleRequest,
+    CreateExternalContactRequest,
+    ExternalContactLinkResponse,
+    JoinCircleRequest,
+    MemberOut,
+    RotateInviteResponse,
+    UpdateDeviceRequest,
+)
+from app.services.auth import (
+    generate_auth_token,
+    generate_invite_code,
+    generate_link_token,
+    get_current_member,
+    hash_token,
+)
+from app.services.rate_limit import join_rate_limiter
+
+router = APIRouter(prefix="/api/familia", tags=["circles"])
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+def _allocate_unique_invite_code(db: Session) -> str:
+    for _ in range(10):
+        candidate = generate_invite_code()
+        exists = db.scalar(select(Circle.id).where(Circle.invite_code == candidate))
+        if exists is None:
+            return candidate
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="No se pudo generar un código de invitación único",
+    )
+
+
+def _upsert_fcm_channel(db: Session, member_id: str, fcm_token: str) -> None:
+    existing = db.scalar(
+        select(MemberChannel).where(
+            MemberChannel.member_id == member_id,
+            MemberChannel.channel_type == "FCM",
+        )
+    )
+    if existing is None:
+        db.add(
+            MemberChannel(
+                member_id=member_id,
+                channel_type="FCM",
+                destination=fcm_token,
+                enabled=True,
+            )
+        )
+    else:
+        existing.destination = fcm_token
+        existing.enabled = True
+
+
+@router.post("/circles", response_model=AuthSessionResponse, status_code=status.HTTP_201_CREATED)
+def create_circle(
+    payload: CreateCircleRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AuthSessionResponse:
+    now = datetime.now(timezone.utc)
+    invite_code = _allocate_unique_invite_code(db)
+    expires_at = now + timedelta(hours=settings.invite_code_ttl_hours)
+
+    circle = Circle(
+        name=payload.circle_name.strip(),
+        invite_code=invite_code,
+        invite_expires_at=expires_at,
+    )
+    db.add(circle)
+    db.flush()
+
+    raw_token = generate_auth_token()
+    member = Member(
+        circle_id=circle.id,
+        display_name=payload.display_name.strip(),
+        role="ADMIN",
+        auth_token_hash=hash_token(raw_token),
+        platform=payload.platform,
+    )
+    db.add(member)
+    db.flush()
+
+    if payload.fcm_token:
+        _upsert_fcm_channel(db, member.id, payload.fcm_token.strip())
+
+    db.commit()
+    return AuthSessionResponse(
+        circle_id=circle.id,
+        circle_name=circle.name,
+        invite_code=circle.invite_code,
+        invite_expires_at=_ensure_utc(circle.invite_expires_at),
+        member_id=member.id,
+        display_name=member.display_name,
+        role=member.role,
+        auth_token=raw_token,
+    )
+
+
+@router.post(
+    "/circles/join",
+    response_model=AuthSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def join_circle(
+    payload: JoinCircleRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> AuthSessionResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    if not join_rate_limiter.check_and_hit(client_ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Demasiados intentos de ingreso. Esperá unos minutos.",
+        )
+
+    code = payload.invite_code.strip().upper()
+    circle = db.scalar(select(Circle).where(Circle.invite_code == code))
+    if circle is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Código de invitación inválido",
+        )
+
+    now = datetime.now(timezone.utc)
+    if _ensure_utc(circle.invite_expires_at) < now:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El código de invitación expiró",
+        )
+
+    raw_token = generate_auth_token()
+    member = Member(
+        circle_id=circle.id,
+        display_name=payload.display_name.strip(),
+        role="MEMBER",
+        auth_token_hash=hash_token(raw_token),
+        platform=payload.platform,
+    )
+    db.add(member)
+    db.flush()
+
+    if payload.fcm_token:
+        _upsert_fcm_channel(db, member.id, payload.fcm_token.strip())
+
+    db.commit()
+    return AuthSessionResponse(
+        circle_id=circle.id,
+        circle_name=circle.name,
+        invite_code=circle.invite_code,
+        invite_expires_at=_ensure_utc(circle.invite_expires_at),
+        member_id=member.id,
+        display_name=member.display_name,
+        role=member.role,
+        auth_token=raw_token,
+    )
+
+
+@router.get("/circles/me", response_model=CircleDetailResponse)
+def get_my_circle(
+    current_member: Member = Depends(get_current_member),
+    db: Session = Depends(get_db),
+) -> CircleDetailResponse:
+    circle = db.scalar(
+        select(Circle)
+        .options(selectinload(Circle.members).selectinload(Member.channels))
+        .where(Circle.id == current_member.circle_id)
+    )
+    if circle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Círculo no encontrado")
+
+    members_out = [
+        MemberOut(
+            id=m.id,
+            display_name=m.display_name,
+            role=m.role,
+            platform=m.platform,
+            sound_enabled=m.sound_enabled,
+            channels=[
+                ChannelOut(
+                    id=ch.id,
+                    channel_type=ch.channel_type,
+                    enabled=ch.enabled,
+                    linked=bool(ch.destination),
+                )
+                for ch in m.channels
+            ],
+        )
+        for m in circle.members
+    ]
+
+    return CircleDetailResponse(
+        id=circle.id,
+        name=circle.name,
+        invite_code=circle.invite_code,
+        invite_expires_at=_ensure_utc(circle.invite_expires_at),
+        members=members_out,
+    )
+
+
+@router.post("/circles/invite/rotate", response_model=RotateInviteResponse)
+def rotate_invite_code(
+    current_member: Member = Depends(get_current_member),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> RotateInviteResponse:
+    if current_member.role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el administrador del círculo puede rotar el código",
+        )
+
+    circle = db.get(Circle, current_member.circle_id)
+    if circle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Círculo no encontrado")
+
+    circle.invite_code = _allocate_unique_invite_code(db)
+    circle.invite_expires_at = datetime.now(timezone.utc) + timedelta(
+        hours=settings.invite_code_ttl_hours
+    )
+    db.commit()
+    return RotateInviteResponse(
+        invite_code=circle.invite_code,
+        invite_expires_at=_ensure_utc(circle.invite_expires_at),
+    )
+
+
+@router.post(
+    "/circles/contacts/external",
+    response_model=ExternalContactLinkResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_external_contact(
+    payload: CreateExternalContactRequest,
+    current_member: Member = Depends(get_current_member),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> ExternalContactLinkResponse:
+    platform = "WEB_ONLY" if payload.channel_type == "WEB_PUSH" else "TELEGRAM_ONLY"
+    contact = Member(
+        circle_id=current_member.circle_id,
+        display_name=payload.display_name.strip(),
+        role="MEMBER",
+        auth_token_hash=None,
+        platform=platform,
+    )
+    db.add(contact)
+    db.flush()
+
+    link_token = generate_link_token()
+    channel = MemberChannel(
+        member_id=contact.id,
+        channel_type=payload.channel_type,
+        destination=None,
+        link_token=link_token,
+        enabled=False,
+    )
+    db.add(channel)
+    db.commit()
+
+    base_url = settings.public_base_url.rstrip("/")
+    web_push_url: str | None = None
+    telegram_url: str | None = None
+
+    if payload.channel_type == "WEB_PUSH":
+        web_push_url = f"{base_url}/familia/join/{link_token}"
+        target_link = web_push_url
+    else:
+        if settings.telegram_bot_username:
+            telegram_url = f"https://t.me/{settings.telegram_bot_username}?start={link_token}"
+            target_link = telegram_url
+        else:
+            target_link = link_token
+
+    share_msg = (
+        f"Hola {contact.display_name}, te agregué a nuestro círculo en Familia Segura "
+        f"para recibir avisos de llegada y SOS. Activá los avisos acá: {target_link}"
+    )
+    whatsapp_share_url = f"https://wa.me/?text={quote(share_msg)}"
+
+    return ExternalContactLinkResponse(
+        member_id=contact.id,
+        channel_id=channel.id,
+        channel_type=channel.channel_type,
+        link_token=link_token,
+        web_push_url=web_push_url,
+        telegram_url=telegram_url,
+        whatsapp_share_url=whatsapp_share_url,
+    )
+
+
+@router.patch("/members/me/device", response_model=MemberOut)
+def update_my_device(
+    payload: UpdateDeviceRequest,
+    current_member: Member = Depends(get_current_member),
+    db: Session = Depends(get_db),
+) -> MemberOut:
+    if payload.sound_enabled is not None:
+        current_member.sound_enabled = payload.sound_enabled
+    if payload.fcm_token:
+        _upsert_fcm_channel(db, current_member.id, payload.fcm_token.strip())
+
+    db.commit()
+    db.refresh(current_member)
+    channels = list(
+        db.scalars(select(MemberChannel).where(MemberChannel.member_id == current_member.id))
+    )
+    return MemberOut(
+        id=current_member.id,
+        display_name=current_member.display_name,
+        role=current_member.role,
+        platform=current_member.platform,
+        sound_enabled=current_member.sound_enabled,
+        channels=[
+            ChannelOut(
+                id=ch.id,
+                channel_type=ch.channel_type,
+                enabled=ch.enabled,
+                linked=bool(ch.destination),
+            )
+            for ch in channels
+        ],
+    )
