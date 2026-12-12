@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  familia-segura-api:
+    container_name: familia-segura-api
+    restart: always
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data:Z
+    networks:
+      - locopedal-net
+
+networks:
+  locopedal-net:
+    external: true

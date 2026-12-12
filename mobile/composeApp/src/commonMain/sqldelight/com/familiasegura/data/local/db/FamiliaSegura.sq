@@ -1,0 +1,90 @@
+CREATE TABLE local_session (
+    id INTEGER NOT NULL PRIMARY KEY DEFAULT 1,
+    circle_id TEXT NOT NULL,
+    circle_name TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    accessible_mode INTEGER NOT NULL DEFAULT 0,
+    sound_enabled INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE cached_member (
+    id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    channels_summary TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE cached_place (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    radius_m INTEGER NOT NULL DEFAULT 150
+);
+
+CREATE TABLE active_trip (
+    id TEXT NOT NULL PRIMARY KEY,
+    dest_label TEXT NOT NULL,
+    dest_lat REAL NOT NULL,
+    dest_lng REAL NOT NULL,
+    dest_radius_m INTEGER NOT NULL DEFAULT 150,
+    status TEXT NOT NULL,
+    eta_minutes INTEGER NOT NULL,
+    started_at_epoch_sec INTEGER NOT NULL,
+    eta_at_epoch_sec INTEGER NOT NULL,
+    entered_geofence_epoch_sec INTEGER
+);
+
+CREATE TABLE pending_outbox (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    endpoint TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at_epoch_sec INTEGER NOT NULL,
+    retry_count INTEGER NOT NULL DEFAULT 0
+);
+
+selectSession:
+SELECT * FROM local_session WHERE id = 1;
+
+upsertSession:
+INSERT OR REPLACE INTO local_session(
+    id, circle_id, circle_name, member_id, display_name, role, accessible_mode, sound_enabled
+) VALUES (1, ?, ?, ?, ?, ?, ?, ?);
+
+clearSession:
+DELETE FROM local_session;
+
+selectAllPlaces:
+SELECT * FROM cached_place ORDER BY name ASC;
+
+upsertPlace:
+INSERT OR REPLACE INTO cached_place(id, name, category, lat, lng, radius_m)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectActiveTrip:
+SELECT * FROM active_trip LIMIT 1;
+
+upsertActiveTrip:
+INSERT OR REPLACE INTO active_trip(
+    id, dest_label, dest_lat, dest_lng, dest_radius_m, status, eta_minutes, started_at_epoch_sec, eta_at_epoch_sec, entered_geofence_epoch_sec
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+clearActiveTrip:
+DELETE FROM active_trip;
+
+selectPendingOutbox:
+SELECT * FROM pending_outbox ORDER BY id ASC;
+
+enqueueOutbox:
+INSERT INTO pending_outbox(endpoint, payload_json, created_at_epoch_sec, retry_count)
+VALUES (?, ?, ?, 0);
+
+deleteOutboxById:
+DELETE FROM pending_outbox WHERE id = ?;
+
+incrementOutboxRetry:
+UPDATE pending_outbox SET retry_count = retry_count + 1 WHERE id = ?;

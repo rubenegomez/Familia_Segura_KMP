@@ -1,0 +1,36 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pfx
+firebase-service-account.json
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+backend/data/
+
+# Gradle / Android / KMP
+mobile/local.properties
+mobile/.gradle/
+.gradle/
+**/build/
+*.iml
+.idea/
+
+# iOS / Xcode
+xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+.DS_Store
+
+# Locobot locks
+.antigravity/team/locks/*.lock
