@@ -82,10 +82,10 @@ def webpush_join_page(
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Familia Segura — Activar Avisos</title>
   <style>
-    body {{ font-family: system-ui, -apple-system, sans-serif; background: #f4f7f4; color: #1b2a1b; margin: 0; padding: 24px; }}
+    body {{ font-family: system-ui, -apple-system, sans-serif; background: #F6F8F7; color: #13201C; margin: 0; padding: 24px; }}
     .card {{ max-width: 440px; margin: 24px auto; background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 4px 16px rgba(0,0,0,.08); }}
-    h1 {{ font-size: 1.5rem; margin-top: 0; color: #1b5e20; }}
-    button {{ width: 100%; padding: 18px; font-size: 1.1rem; font-weight: 700; border: 0; border-radius: 12px; background: #1b5e20; color: #fff; cursor: pointer; }}
+    h1 {{ font-size: 1.5rem; margin-top: 0; color: #0F6E56; }}
+    button {{ width: 100%; padding: 18px; font-size: 1.1rem; font-weight: 700; border: 0; border-radius: 14px; background: #0F6E56; color: #fff; cursor: pointer; }}
     .note {{ font-size: .92rem; color: #455a64; margin-top: 16px; line-height: 1.45; }}
     #status {{ margin-top: 16px; font-weight: 600; }}
   </style>

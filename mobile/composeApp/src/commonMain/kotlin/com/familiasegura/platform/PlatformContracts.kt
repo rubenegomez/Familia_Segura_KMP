@@ -5,8 +5,27 @@ import androidx.compose.ui.Modifier
 import app.cash.sqldelight.db.SqlDriver
 import com.familiasegura.domain.model.GeoPoint
 import io.ktor.client.engine.HttpClientEngine
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 const val OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+
+data class DeviceLocationSample(
+    val point: GeoPoint,
+    val accuracyMeters: Float? = null,
+    val batteryPct: Int? = null,
+    val epochSec: Long,
+)
+
+object LocationEventBridge {
+    private val _samples = MutableSharedFlow<DeviceLocationSample>(extraBufferCapacity = 16)
+    val samples: SharedFlow<DeviceLocationSample> = _samples.asSharedFlow()
+
+    fun emitSample(sample: DeviceLocationSample) {
+        _samples.tryEmit(sample)
+    }
+}
 
 expect fun createDatabaseDriver(): SqlDriver
 
@@ -14,9 +33,15 @@ expect fun createHttpClientEngine(): HttpClientEngine
 
 expect fun currentEpochSeconds(): Long
 
+expect fun currentPlatformName(): String
+
+expect fun requestRuntimePermissions()
+
 interface SecureStorage {
     fun saveAuthToken(token: String)
     fun getAuthToken(): String?
+    fun saveServerUrl(url: String)
+    fun getServerUrl(): String?
     fun clear()
 }
 

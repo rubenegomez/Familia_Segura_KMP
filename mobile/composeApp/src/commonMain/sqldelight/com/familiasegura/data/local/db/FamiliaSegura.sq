@@ -65,6 +65,12 @@ upsertPlace:
 INSERT OR REPLACE INTO cached_place(id, name, category, lat, lng, radius_m)
 VALUES (?, ?, ?, ?, ?, ?);
 
+deletePlaceById:
+DELETE FROM cached_place WHERE id = ?;
+
+clearPlaces:
+DELETE FROM cached_place;
+
 selectActiveTrip:
 SELECT * FROM active_trip LIMIT 1;
 

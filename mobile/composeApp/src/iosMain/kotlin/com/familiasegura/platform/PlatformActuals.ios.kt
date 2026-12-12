@@ -9,13 +9,23 @@ import com.familiasegura.data.local.db.FamiliaSeguraDb
 import com.familiasegura.domain.model.GeoPoint
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.darwin.Darwin
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
+import platform.CoreLocation.CLCircularRegion
+import platform.CoreLocation.CLLocation
+import platform.CoreLocation.CLLocationCoordinate2DMake
+import platform.CoreLocation.CLLocationManager
+import platform.CoreLocation.CLLocationManagerDelegateProtocol
+import platform.CoreLocation.kCLLocationAccuracyBest
 import platform.Foundation.NSDate
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIApplication
 import platform.UIKit.UIColor
+import platform.UIKit.UIDevice
 import platform.UIKit.UIView
+import platform.darwin.NSObject
 
 actual fun createDatabaseDriver(): SqlDriver {
     return NativeSqliteDriver(
@@ -28,7 +38,13 @@ actual fun createHttpClientEngine(): HttpClientEngine = Darwin.create()
 
 actual fun currentEpochSeconds(): Long = NSDate().timeIntervalSince1970.toLong()
 
-private class IosSecureStorageStub : SecureStorage {
+actual fun currentPlatformName(): String = "IOS"
+
+actual fun requestRuntimePermissions() {
+    IosLocationCoordinator.shared.requestPermissions()
+}
+
+private class IosSecureStorage : SecureStorage {
     private val defaults = NSUserDefaults.standardUserDefaults
 
     override fun saveAuthToken(token: String) {
@@ -38,19 +54,102 @@ private class IosSecureStorageStub : SecureStorage {
     override fun getAuthToken(): String? =
         defaults.stringForKey("familia_segura_auth_token")
 
+    override fun saveServerUrl(url: String) {
+        defaults.setObject(url, forKey = "familia_segura_server_url")
+    }
+
+    override fun getServerUrl(): String? =
+        defaults.stringForKey("familia_segura_server_url")
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
     }
 }
 
-private class IosLocationTrackerStub : LocationTracker {
-    override fun startTracking(tripId: String) = Unit
-    override fun stopTracking() = Unit
+private class IosLocationCoordinator : NSObject(), CLLocationManagerDelegateProtocol {
+    private val manager = CLLocationManager().apply {
+        desiredAccuracy = kCLLocationAccuracyBest
+        distanceFilter = 20.0
+    }
+
+    init {
+        manager.delegate = this
+    }
+
+    fun requestPermissions() {
+        manager.requestWhenInUseAuthorization()
+    }
+
+    fun startTracking() {
+        manager.requestWhenInUseAuthorization()
+        manager.allowsBackgroundLocationUpdates = true
+        manager.startUpdatingLocation()
+    }
+
+    fun stopTracking() {
+        manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    fun registerRegion(placeId: String, center: GeoPoint, radiusMeters: Int) {
+        val region = CLCircularRegion(
+            center = CLLocationCoordinate2DMake(center.lat, center.lng),
+            radius = radiusMeters.toDouble(),
+            identifier = placeId,
+        )
+        region.notifyOnEntry = true
+        region.notifyOnExit = false
+        manager.startMonitoringForRegion(region)
+    }
+
+    fun clearRegions() {
+        manager.monitoredRegions.forEach { region ->
+            (region as? CLCircularRegion)?.let { manager.stopMonitoringForRegion(it) }
+        }
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    override fun locationManager(manager: CLLocationManager, didUpdateLocations: List<*>) {
+        val loc = didUpdateLocations.lastOrNull() as? CLLocation ?: return
+        val point = loc.coordinate.useContents { GeoPoint(latitude, longitude) }
+        UIDevice.currentDevice.batteryMonitoringEnabled = true
+        val rawBattery = UIDevice.currentDevice.batteryLevel
+        val batteryPct = if (rawBattery >= 0f) (rawBattery * 100f).toInt() else null
+
+        LocationEventBridge.emitSample(
+            DeviceLocationSample(
+                point = point,
+                accuracyMeters = loc.horizontalAccuracy.toFloat(),
+                batteryPct = batteryPct,
+                epochSec = currentEpochSeconds(),
+            ),
+        )
+    }
+
+    companion object {
+        val shared = IosLocationCoordinator()
+    }
 }
 
-private class IosGeofenceEngineStub : GeofenceEngine {
-    override fun registerDestination(placeId: String, center: GeoPoint, radiusMeters: Int) = Unit
-    override fun clearAll() = Unit
+private class IosLocationTracker : LocationTracker {
+    override fun startTracking(tripId: String) {
+        IosLocationCoordinator.shared.startTracking()
+    }
+
+    override fun stopTracking() {
+        IosLocationCoordinator.shared.stopTracking()
+    }
+}
+
+private class IosGeofenceEngine : GeofenceEngine {
+    override fun registerDestination(placeId: String, center: GeoPoint, radiusMeters: Int) {
+        IosLocationCoordinator.shared.registerRegion(placeId, center, radiusMeters)
+    }
+
+    override fun clearAll() {
+        IosLocationCoordinator.shared.clearRegions()
+    }
 }
 
 private class IosAlertSoundStub : AlertSoundController {
@@ -67,11 +166,11 @@ private class IosWhatsAppShareLauncher : WhatsAppShareLauncher {
     }
 }
 
-actual fun provideSecureStorage(): SecureStorage = IosSecureStorageStub()
+actual fun provideSecureStorage(): SecureStorage = IosSecureStorage()
 
-actual fun provideLocationTracker(): LocationTracker = IosLocationTrackerStub()
+actual fun provideLocationTracker(): LocationTracker = IosLocationTracker()
 
-actual fun provideGeofenceEngine(): GeofenceEngine = IosGeofenceEngineStub()
+actual fun provideGeofenceEngine(): GeofenceEngine = IosGeofenceEngine()
 
 actual fun provideAlertSoundController(): AlertSoundController = IosAlertSoundStub()
 

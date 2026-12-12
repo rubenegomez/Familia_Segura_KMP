@@ -1,6 +1,8 @@
 package com.familiasegura.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -9,23 +11,47 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 val LocalAccessibleMode = staticCompositionLocalOf { false }
 
+val EmeraldPrimary = Color(0xFF0F6E56)
+val EmeraldDark = Color(0xFF0B5340)
+val EmeraldLight = Color(0xFF14846A)
+val WarmAmber = Color(0xFFD97706)
+val SosCrimson = Color(0xFFC81E1E)
+
 private val FamiliaLightColors = lightColorScheme(
-    primary = Color(0xFF1B5E20),
+    primary = EmeraldPrimary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFC8E6C9),
-    onPrimaryContainer = Color(0xFF0A2E0D),
-    secondary = Color(0xFF00695C),
+    primaryContainer = Color(0xFFD4F2E7),
+    onPrimaryContainer = Color(0xFF063B2D),
+    secondary = Color(0xFF1D5B79),
     onSecondary = Color.White,
-    error = Color(0xFFC62828),
+    secondaryContainer = Color(0xFFD8ECF6),
+    onSecondaryContainer = Color(0xFF0B2E40),
+    tertiary = WarmAmber,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFEF3C7),
+    onTertiaryContainer = Color(0xFF78350F),
+    error = SosCrimson,
     onError = Color.White,
-    errorContainer = Color(0xFFFFCDD2),
-    onErrorContainer = Color(0xFF4E0002),
-    background = Color(0xFFF7F9F7),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D),
+    background = Color(0xFFF6F8F7),
+    onBackground = Color(0xFF13201C),
     surface = Color.White,
+    onSurface = Color(0xFF13201C),
+    surfaceVariant = Color(0xFFEAF0ED),
+    onSurfaceVariant = Color(0xFF4B5E58),
+    outline = Color(0xFFC9D5CF),
+)
+
+private val FamiliaShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -62,6 +88,7 @@ fun FamiliaSeguraTheme(
     CompositionLocalProvider(LocalAccessibleMode provides accessibleMode) {
         MaterialTheme(
             colorScheme = FamiliaLightColors,
+            shapes = FamiliaShapes,
             typography = typography,
             content = content,
         )

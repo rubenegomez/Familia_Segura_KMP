@@ -1,16 +1,21 @@
 package com.familiasegura.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
@@ -20,35 +25,43 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.familiasegura.domain.model.AppPreferences
-import com.familiasegura.domain.model.GeoPoint
-import com.familiasegura.domain.trip.SafetyEvent
+import com.familiasegura.data.repo.SafetyRepository
 import com.familiasegura.domain.trip.SafetyState
-import com.familiasegura.domain.trip.TripStateMachine
-import com.familiasegura.platform.MapPickerView
-import com.familiasegura.platform.currentEpochSeconds
+import com.familiasegura.ui.components.BrandShieldLogo
+import com.familiasegura.ui.screens.CircleScreen
+import com.familiasegura.ui.screens.HomeTripScreen
+import com.familiasegura.ui.screens.OnboardingScreen
+import com.familiasegura.ui.screens.PlacesScreen
+import com.familiasegura.ui.screens.SettingsScreen
+import com.familiasegura.ui.theme.EmeraldPrimary
 import com.familiasegura.ui.theme.FamiliaSeguraTheme
 import kotlinx.coroutines.delay
 
 private enum class MainTab(val label: String) {
-    HOME("Inicio"),
+    HOME("Viaje"),
     PLACES("Lugares"),
     CIRCLE("Círculo"),
     SETTINGS("Ajustes"),
@@ -57,25 +70,108 @@ private enum class MainTab(val label: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
-    var preferences by remember { mutableStateOf(AppPreferences()) }
+    val scope = rememberCoroutineScope()
+    val repository = remember { SafetyRepository(scope = scope) }
+    val state by repository.uiState.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
-    val stateMachine = remember { TripStateMachine() }
-    var safetyState by remember { mutableStateOf(stateMachine.state) }
+    var showSplash by remember { mutableStateOf(true) }
 
-    LaunchedEffect(safetyState) {
-        if (safetyState is SafetyState.SosCountdown) {
-            delay(1000L)
-            safetyState = stateMachine.dispatch(SafetyEvent.SosCountdownTick(currentEpochSeconds()))
+    LaunchedEffect(Unit) {
+        delay(700L)
+        showSplash = false
+    }
+
+    LaunchedEffect(state.safetyState) {
+        when (state.safetyState) {
+            is SafetyState.SosCountdown -> {
+                delay(1000L)
+                repository.tickSosCountdown()
+            }
+
+            is SafetyState.TripActive -> {
+                delay(15_000L)
+                repository.tickEta()
+            }
+
+            else -> Unit
         }
     }
 
-    FamiliaSeguraTheme(accessibleMode = preferences.accessibleMode) {
-        val buttonMinHeight = if (preferences.accessibleMode) 64.dp else 48.dp
+    FamiliaSeguraTheme(accessibleMode = state.preferences.accessibleMode) {
+        if (showSplash) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(EmeraldPrimary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    BrandShieldLogo(size = 96.dp, inverted = true)
+                    Text(
+                        "Familia Segura",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
+                    )
+                }
+            }
+            return@FamiliaSeguraTheme
+        }
+
+        if (state.session == null) {
+            OnboardingScreen(
+                state = state,
+                onCreateCircle = { circleName, displayName ->
+                    repository.createCircle(circleName, displayName)
+                },
+                onJoinCircle = { code, displayName ->
+                    repository.joinCircle(code, displayName)
+                },
+                onSaveServerUrl = { repository.updateServerUrl(it) },
+                onTestHealth = { repository.testHealth() },
+            )
+            return@FamiliaSeguraTheme
+        }
+
+        val btnMinHeight = if (state.preferences.accessibleMode) 64.dp else 48.dp
 
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Familia Segura") },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        titleContentColor = Color.White,
+                        actionIconContentColor = Color.White,
+                    ),
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            BrandShieldLogo(size = 28.dp, inverted = true)
+                            Text(state.session?.circleName ?: "Familia Segura")
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                repository.updatePreferences(
+                                    state.preferences.copy(soundEnabled = !state.preferences.soundEnabled),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (state.preferences.soundEnabled) {
+                                    Icons.Default.NotificationsActive
+                                } else {
+                                    Icons.Default.NotificationsOff
+                                },
+                                contentDescription = "Alternar sonido",
+                            )
+                        }
+                    },
                 )
             },
             bottomBar = {
@@ -112,29 +208,77 @@ fun App() {
                     .fillMaxSize()
                     .padding(innerPadding)
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SosBanner(
-                    safetyState = safetyState,
-                    minHeightDp = buttonMinHeight.value,
-                    onStartSos = {
-                        safetyState = stateMachine.dispatch(SafetyEvent.StartSosCountdown())
-                    },
-                    onCancelCountdown = {
-                        safetyState = stateMachine.dispatch(SafetyEvent.CancelSosCountdown)
-                    },
-                    onCancelActiveSos = {
-                        safetyState = stateMachine.dispatch(SafetyEvent.CancelActiveSos)
-                    },
+                    safetyState = state.safetyState,
+                    minHeightDp = btnMinHeight.value,
+                    onStartSos = { repository.startSosCountdown() },
+                    onCancelCountdown = { repository.cancelSosCountdown() },
+                    onCancelActiveSos = { repository.cancelActiveSos() },
+                    onShareSosWhatsApp = { repository.shareSosOnWhatsApp() },
                 )
 
+                val feedback = state.errorMessage ?: state.infoMessage
+                if (feedback != null) {
+                    val isErr = state.errorMessage != null
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isErr) MaterialTheme.colorScheme.errorContainer
+                            else MaterialTheme.colorScheme.primaryContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(feedback)
+                            TextButton(onClick = { repository.clearMessages() }) {
+                                Text("Cerrar")
+                            }
+                        }
+                    }
+                }
+
                 when (selectedTab) {
-                    MainTab.HOME -> HomeOverview(safetyState = safetyState)
-                    MainTab.PLACES -> PlacesOverview()
-                    MainTab.CIRCLE -> CircleOverview()
-                    MainTab.SETTINGS -> SettingsOverview(
-                        preferences = preferences,
-                        onPreferencesChanged = { preferences = it },
+                    MainTab.HOME -> HomeTripScreen(
+                        state = state,
+                        onStartTrip = { originId, dest, eta, recipients ->
+                            repository.startTrip(originId, dest, eta, recipients)
+                        },
+                        onMarkArrived = { repository.markArrivedManually() },
+                        onCancelTrip = { repository.cancelTrip() },
+                        onShareTripWhatsApp = { repository.shareCurrentTripOnWhatsApp() },
+                        onGoToPlaces = { selectedTab = MainTab.PLACES },
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    MainTab.PLACES -> PlacesScreen(
+                        state = state,
+                        onCreatePlace = { name, cat, pt, radius ->
+                            repository.createPlace(name, cat, pt, radius)
+                        },
+                        onDeletePlace = { repository.deletePlace(it) },
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    MainTab.CIRCLE -> CircleScreen(
+                        state = state,
+                        onRotateCode = { repository.rotateInviteCode() },
+                        onCreateExternalContact = { name, channel ->
+                            repository.createExternalContact(name, channel)
+                        },
+                        onShareWhatsApp = { repository.shareTextOnWhatsApp(it) },
+                        onRefreshCircle = { repository.refreshCircle() },
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    MainTab.SETTINGS -> SettingsScreen(
+                        state = state,
+                        onPreferencesChanged = { repository.updatePreferences(it) },
+                        onSaveServerUrl = { repository.updateServerUrl(it) },
+                        onTestHealth = { repository.testHealth() },
+                        onFlushOutbox = { repository.flushOutboxNow() },
+                        onLogout = { repository.logout() },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -149,7 +293,9 @@ private fun SosBanner(
     onStartSos: () -> Unit,
     onCancelCountdown: () -> Unit,
     onCancelActiveSos: () -> Unit,
+    onShareSosWhatsApp: () -> Unit,
 ) {
+    val btnShape = RoundedCornerShape(16.dp)
     when (safetyState) {
         is SafetyState.SosCountdown -> {
             Card(
@@ -162,9 +308,15 @@ private fun SosBanner(
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
+                    LinearProgressIndicator(
+                        progress = { (safetyState.remainingSec / 5f).coerceIn(0f, 1f) },
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     OutlinedButton(
                         onClick = onCancelCountdown,
-                        modifier = Modifier.fillMaxWidth().height(minHeightDp.dp),
+                        shape = btnShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
                     ) {
                         Text("CANCELAR SOS")
                     }
@@ -184,8 +336,16 @@ private fun SosBanner(
                         color = MaterialTheme.colorScheme.onError,
                     )
                     OutlinedButton(
+                        onClick = onShareSosWhatsApp,
+                        shape = btnShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
+                    ) {
+                        Text("Enviar SOS por WhatsApp", color = MaterialTheme.colorScheme.onError)
+                    }
+                    OutlinedButton(
                         onClick = onCancelActiveSos,
-                        modifier = Modifier.fillMaxWidth().height(minHeightDp.dp),
+                        shape = btnShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
                     ) {
                         Text("Finalizar SOS", color = MaterialTheme.colorScheme.onError)
                     }
@@ -196,94 +356,13 @@ private fun SosBanner(
         else -> {
             Button(
                 onClick = onStartSos,
+                shape = btnShape,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.fillMaxWidth().height(minHeightDp.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
             ) {
                 Icon(Icons.Default.Warning, contentDescription = null)
                 Spacer(modifier = Modifier.padding(4.dp))
                 Text("BOTÓN SOS (cuenta regresiva 5s)")
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeOverview(safetyState: SafetyState) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Estado de privacidad", style = MaterialTheme.typography.titleLarge)
-            val trackingText = if (safetyState.shouldTrackLocation) {
-                "Ubicación activa (viaje o SOS en curso)"
-            } else {
-                "Sin rastreo continuo (GPS detenido)"
-            }
-            Text(trackingText, style = MaterialTheme.typography.bodyLarge)
-        }
-    }
-}
-
-@Composable
-private fun PlacesOverview() {
-    var center by remember { mutableStateOf(GeoPoint(-34.6037, -58.3816)) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Lugares frecuentes (OpenFreeMap)", style = MaterialTheme.typography.titleLarge)
-        MapPickerView(
-            center = center,
-            radiusMeters = 150,
-            onCenterChanged = { center = it },
-            modifier = Modifier.fillMaxWidth().height(260.dp),
-        )
-    }
-}
-
-@Composable
-private fun CircleOverview() {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Círculo Familiar", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Creá un círculo o unite con un código de 6 caracteres. Contactos sin app podrán vincularse vía Web Push o Telegram.",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsOverview(
-    preferences: AppPreferences,
-    onPreferencesChanged: (AppPreferences) -> Unit,
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Preferencias", style = MaterialTheme.typography.titleLarge)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Modo Accesible", style = MaterialTheme.typography.titleMedium)
-                    Text("Texto y botones grandes", style = MaterialTheme.typography.bodyMedium)
-                }
-                Switch(
-                    checked = preferences.accessibleMode,
-                    onCheckedChange = { onPreferencesChanged(preferences.copy(accessibleMode = it)) },
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Sonido de alertas", style = MaterialTheme.typography.titleMedium)
-                    Text("Reproducir tono en avisos críticos", style = MaterialTheme.typography.bodyMedium)
-                }
-                Switch(
-                    checked = preferences.soundEnabled,
-                    onCheckedChange = { onPreferencesChanged(preferences.copy(soundEnabled = it)) },
-                )
             }
         }
     }

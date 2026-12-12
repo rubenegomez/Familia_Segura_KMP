@@ -27,13 +27,15 @@
     {
       "id": 3,
       "title": "Fase 3: UI Compose, Modo Accesible, MapLibre, Geofencing y SOS",
-      "status": "PENDING",
-      "plan_approved": false,
+      "status": "COMPLETED",
+      "plan_approved": true,
       "assigned_to": "Especialista_Frontend",
       "dependencies": [
         1
       ],
-      "created_at": "2026-12-12T12:34:15.063552"
+      "created_at": "2026-12-12T12:34:15.063552",
+      "approved_at": "2026-12-12T12:56:01.731824",
+      "updated_at": "2026-12-12T13:06:12.126381"
     },
     {
       "id": 4,

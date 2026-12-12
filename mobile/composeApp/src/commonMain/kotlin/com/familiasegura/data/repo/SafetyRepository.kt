@@ -1,0 +1,785 @@
+package com.familiasegura.data.repo
+
+import com.familiasegura.data.local.db.FamiliaSeguraDb
+import com.familiasegura.data.remote.ApiClient
+import com.familiasegura.data.remote.ApiException
+import com.familiasegura.data.remote.AuthSessionDto
+import com.familiasegura.data.remote.CircleDetailDto
+import com.familiasegura.data.remote.CreateCircleDto
+import com.familiasegura.data.remote.CreateExternalContactDto
+import com.familiasegura.data.remote.ExternalContactLinkDto
+import com.familiasegura.data.remote.JoinCircleDto
+import com.familiasegura.data.remote.PlaceCreateDto
+import com.familiasegura.data.remote.PlaceDto
+import com.familiasegura.data.remote.SosCancelDto
+import com.familiasegura.data.remote.SosTriggerDto
+import com.familiasegura.data.remote.TripArriveDto
+import com.familiasegura.data.remote.TripDto
+import com.familiasegura.data.remote.TripHeartbeatDto
+import com.familiasegura.data.remote.TripStartDto
+import com.familiasegura.data.remote.UpdateDeviceDto
+import com.familiasegura.domain.model.ActiveTripState
+import com.familiasegura.domain.model.AppPreferences
+import com.familiasegura.domain.model.GeoPoint
+import com.familiasegura.domain.model.Place
+import com.familiasegura.domain.model.PlaceCategory
+import com.familiasegura.domain.trip.SafetyEvent
+import com.familiasegura.domain.trip.SafetyState
+import com.familiasegura.domain.trip.TripStateMachine
+import com.familiasegura.platform.AlertSoundController
+import com.familiasegura.platform.DeviceLocationSample
+import com.familiasegura.platform.GeofenceEngine
+import com.familiasegura.platform.LocationEventBridge
+import com.familiasegura.platform.LocationTracker
+import com.familiasegura.platform.SecureStorage
+import com.familiasegura.platform.WhatsAppShareLauncher
+import com.familiasegura.platform.createDatabaseDriver
+import com.familiasegura.platform.currentEpochSeconds
+import com.familiasegura.platform.currentPlatformName
+import com.familiasegura.platform.provideAlertSoundController
+import com.familiasegura.platform.provideGeofenceEngine
+import com.familiasegura.platform.provideLocationTracker
+import com.familiasegura.platform.provideSecureStorage
+import com.familiasegura.platform.provideWhatsAppShareLauncher
+import com.familiasegura.platform.requestRuntimePermissions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.datetime.Instant
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+data class SessionInfo(
+    val circleId: String,
+    val circleName: String,
+    val memberId: String,
+    val displayName: String,
+    val role: String,
+)
+
+data class AppUiState(
+    val session: SessionInfo? = null,
+    val circle: CircleDetailDto? = null,
+    val places: List<Place> = emptyList(),
+    val circleTrips: List<TripDto> = emptyList(),
+    val safetyState: SafetyState = SafetyState.Idle,
+    val preferences: AppPreferences = AppPreferences(),
+    val lastExternalLink: ExternalContactLinkDto? = null,
+    val serverBaseUrl: String = ApiClient.DEFAULT_BASE_URL,
+    val pendingOutboxCount: Int = 0,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val infoMessage: String? = null,
+    val healthSummary: String? = null,
+)
+
+class SafetyRepository(
+    private val scope: CoroutineScope,
+    private val secureStorage: SecureStorage = provideSecureStorage(),
+    private val locationTracker: LocationTracker = provideLocationTracker(),
+    private val geofenceEngine: GeofenceEngine = provideGeofenceEngine(),
+    private val soundController: AlertSoundController = provideAlertSoundController(),
+    private val whatsAppShare: WhatsAppShareLauncher = provideWhatsAppShareLauncher(),
+) {
+    private val db = FamiliaSeguraDb(createDatabaseDriver())
+    private val queries = db.familiaSeguraQueries
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    private val stateMachine = TripStateMachine()
+
+    private val api = ApiClient(
+        baseUrlProvider = { _uiState.value.serverBaseUrl },
+        tokenProvider = { secureStorage.getAuthToken() },
+    )
+
+    private val outbox = OfflineOutboxProcessor(
+        store = SqlDelightOutboxStore(db),
+        sender = object : OutboxSender {
+            override suspend fun send(endpoint: String, payloadJson: String): Boolean {
+                return runCatching {
+                    api.postRawJson(endpoint, payloadJson)
+                    true
+                }.getOrDefault(false)
+            }
+        },
+    )
+
+    private val _uiState = MutableStateFlow(
+        AppUiState(
+            serverBaseUrl = secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL,
+        ),
+    )
+    val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    init {
+        restoreFromLocalDb()
+        observeLocationSamples()
+        if (_uiState.value.session != null) {
+            scope.launch {
+                flushOutboxNow()
+                syncAllInternal()
+            }
+        }
+    }
+
+    private fun restoreFromLocalDb() {
+        val sessionRow = queries.selectSession().executeAsOneOrNull()
+        val cachedPlaces = queries.selectAllPlaces().executeAsList().map { row ->
+            Place(
+                id = row.id,
+                name = row.name,
+                category = runCatching { PlaceCategory.valueOf(row.category) }
+                    .getOrDefault(PlaceCategory.OTHER),
+                location = GeoPoint(row.lat, row.lng),
+                radiusMeters = row.radius_m.toInt(),
+            )
+        }
+        val activeRow = queries.selectActiveTrip().executeAsOneOrNull()
+        if (activeRow != null) {
+            val activeTrip = ActiveTripState(
+                id = activeRow.id,
+                destLabel = activeRow.dest_label,
+                destination = GeoPoint(activeRow.dest_lat, activeRow.dest_lng),
+                radiusMeters = activeRow.dest_radius_m.toInt(),
+                etaMinutes = activeRow.eta_minutes.toInt(),
+                startedAtEpochSec = activeRow.started_at_epoch_sec,
+                etaAtEpochSec = activeRow.eta_at_epoch_sec,
+            )
+            stateMachine.dispatch(SafetyEvent.StartTrip(activeTrip))
+            locationTracker.startTracking(activeTrip.id)
+            geofenceEngine.registerDestination(
+                placeId = activeTrip.id,
+                center = activeTrip.destination,
+                radiusMeters = activeTrip.radiusMeters,
+            )
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                session = sessionRow?.let {
+                    SessionInfo(
+                        circleId = it.circle_id,
+                        circleName = it.circle_name,
+                        memberId = it.member_id,
+                        displayName = it.display_name,
+                        role = it.role,
+                    )
+                },
+                preferences = sessionRow?.let {
+                    AppPreferences(
+                        accessibleMode = it.accessible_mode != 0L,
+                        soundEnabled = it.sound_enabled != 0L,
+                    )
+                } ?: state.preferences,
+                places = cachedPlaces,
+                safetyState = stateMachine.state,
+                pendingOutboxCount = outbox.pendingCount(),
+            )
+        }
+    }
+
+    private fun observeLocationSamples() {
+        scope.launch {
+            LocationEventBridge.samples.collect { sample ->
+                handleLocationSample(sample)
+            }
+        }
+    }
+
+    private suspend fun handleLocationSample(sample: DeviceLocationSample) {
+        val prev = stateMachine.state
+        val next = stateMachine.dispatch(
+            SafetyEvent.LocationSample(
+                point = sample.point,
+                batteryPct = sample.batteryPct,
+                nowEpochSec = sample.epochSec,
+            ),
+        )
+        _uiState.update { it.copy(safetyState = next) }
+
+        val activeTripId = when (next) {
+            is SafetyState.TripActive -> next.trip.id
+            is SafetyState.TripOverdue -> next.trip.id
+            is SafetyState.SosActive -> next.activeTrip?.id
+            is SafetyState.SosCountdown -> next.activeTrip?.id
+            else -> null
+        }
+
+        if (next is SafetyState.TripArrived && prev !is SafetyState.TripArrived) {
+            completeArrival(next.tripId, sample.point, sample.batteryPct)
+            return
+        }
+
+        if (activeTripId != null && next.shouldTrackLocation) {
+            val dto = TripHeartbeatDto(
+                lat = sample.point.lat,
+                lng = sample.point.lng,
+                accuracyM = sample.accuracyMeters,
+                batteryPct = sample.batteryPct,
+            )
+            runCatching {
+                api.sendHeartbeat(activeTripId, dto)
+            }.onFailure {
+                outbox.enqueue(
+                    endpoint = "trips/$activeTripId/heartbeat",
+                    payloadJson = json.encodeToString(dto),
+                    nowEpochSec = sample.epochSec,
+                )
+                _uiState.update { it.copy(pendingOutboxCount = outbox.pendingCount()) }
+            }
+        }
+    }
+
+    fun clearMessages() {
+        _uiState.update { it.copy(errorMessage = null, infoMessage = null) }
+    }
+
+    fun updateServerUrl(rawUrl: String) {
+        val trimmed = rawUrl.trim().ifEmpty { ApiClient.DEFAULT_BASE_URL }
+        val normalized = if (trimmed.endsWith("/")) trimmed else "$trimmed/"
+        secureStorage.saveServerUrl(normalized)
+        _uiState.update { it.copy(serverBaseUrl = normalized) }
+    }
+
+    fun testHealth() {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { api.checkHealth() }
+                .onSuccess { health ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            healthSummary = "Conectado (${health.service}): ${health.channels.joinToString()}",
+                            infoMessage = "Servidor en línea",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            healthSummary = "Sin conexión",
+                            errorMessage = readableError(err),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun createCircle(circleName: String, displayName: String) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
+            runCatching {
+                api.createCircle(
+                    CreateCircleDto(
+                        circleName = circleName.trim(),
+                        displayName = displayName.trim(),
+                        platform = currentPlatformName(),
+                    ),
+                )
+            }.onSuccess { auth ->
+                persistAuthSession(auth)
+                syncAllInternal()
+                _uiState.update {
+                    it.copy(isLoading = false, infoMessage = "Círculo creado. Código: ${auth.inviteCode}")
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+            }
+        }
+    }
+
+    fun joinCircle(inviteCode: String, displayName: String) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
+            runCatching {
+                api.joinCircle(
+                    JoinCircleDto(
+                        inviteCode = inviteCode.trim().uppercase(),
+                        displayName = displayName.trim(),
+                        platform = currentPlatformName(),
+                    ),
+                )
+            }.onSuccess { auth ->
+                persistAuthSession(auth)
+                syncAllInternal()
+                _uiState.update {
+                    it.copy(isLoading = false, infoMessage = "Te uniste a ${auth.circleName}")
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+            }
+        }
+    }
+
+    private fun persistAuthSession(auth: AuthSessionDto) {
+        secureStorage.saveAuthToken(auth.authToken)
+        val prefs = _uiState.value.preferences
+        queries.upsertSession(
+            circle_id = auth.circleId,
+            circle_name = auth.circleName,
+            member_id = auth.memberId,
+            display_name = auth.displayName,
+            role = auth.role,
+            accessible_mode = if (prefs.accessibleMode) 1L else 0L,
+            sound_enabled = if (prefs.soundEnabled) 1L else 0L,
+        )
+        _uiState.update {
+            it.copy(
+                session = SessionInfo(
+                    circleId = auth.circleId,
+                    circleName = auth.circleName,
+                    memberId = auth.memberId,
+                    displayName = auth.displayName,
+                    role = auth.role,
+                ),
+            )
+        }
+    }
+
+    fun refreshCircle() {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            syncAllInternal()
+            _uiState.update { it.copy(isLoading = false) }
+        }
+    }
+
+    private suspend fun syncAllInternal() {
+        if (_uiState.value.session == null) return
+        runCatching { api.getMyCircle() }.onSuccess { circle ->
+            _uiState.update { it.copy(circle = circle) }
+        }
+        runCatching { api.listPlaces() }.onSuccess { placeDtos ->
+            val domainPlaces = placeDtos.map { it.toDomain() }
+            queries.clearPlaces()
+            domainPlaces.forEach { p ->
+                queries.upsertPlace(
+                    id = p.id,
+                    name = p.name,
+                    category = p.category.name,
+                    lat = p.location.lat,
+                    lng = p.location.lng,
+                    radius_m = p.radiusMeters.toLong(),
+                )
+            }
+            _uiState.update { it.copy(places = domainPlaces) }
+        }
+        runCatching { api.getActiveTrip() }.onSuccess { activeDto ->
+            if (activeDto != null) {
+                val active = activeDto.toActiveState()
+                queries.upsertActiveTrip(
+                    id = active.id,
+                    dest_label = active.destLabel,
+                    dest_lat = active.destination.lat,
+                    dest_lng = active.destination.lng,
+                    dest_radius_m = active.radiusMeters.toLong(),
+                    status = activeDto.status,
+                    eta_minutes = active.etaMinutes.toLong(),
+                    started_at_epoch_sec = active.startedAtEpochSec,
+                    eta_at_epoch_sec = active.etaAtEpochSec,
+                    entered_geofence_epoch_sec = null,
+                )
+                if (stateMachine.state is SafetyState.Idle) {
+                    stateMachine.dispatch(SafetyEvent.StartTrip(active))
+                    _uiState.update { it.copy(safetyState = stateMachine.state) }
+                }
+            }
+        }
+        runCatching { api.getCircleTrips() }.onSuccess { trips ->
+            _uiState.update { it.copy(circleTrips = trips) }
+        }
+    }
+
+    fun rotateInviteCode() {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { api.rotateInviteCode() }
+                .onSuccess { rotated ->
+                    syncAllInternal()
+                    _uiState.update {
+                        it.copy(isLoading = false, infoMessage = "Nuevo código: ${rotated.inviteCode}")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+                }
+        }
+    }
+
+    fun createExternalContact(displayName: String, channelType: String) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching {
+                api.createExternalContact(
+                    CreateExternalContactDto(
+                        displayName = displayName.trim(),
+                        channelType = channelType,
+                    ),
+                )
+            }.onSuccess { link ->
+                syncAllInternal()
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        lastExternalLink = link,
+                        infoMessage = "Invitación lista para compartir",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+            }
+        }
+    }
+
+    fun createPlace(name: String, category: PlaceCategory, point: GeoPoint, radiusMeters: Int) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching {
+                api.createPlace(
+                    PlaceCreateDto(
+                        name = name.trim(),
+                        category = category.name,
+                        lat = point.lat,
+                        lng = point.lng,
+                        radiusM = radiusMeters,
+                    ),
+                )
+            }.onSuccess {
+                syncAllInternal()
+                _uiState.update { it.copy(isLoading = false, infoMessage = "Lugar guardado") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+            }
+        }
+    }
+
+    fun deletePlace(placeId: String) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { api.deletePlace(placeId) }
+                .onSuccess {
+                    queries.deletePlaceById(placeId)
+                    syncAllInternal()
+                    _uiState.update { it.copy(isLoading = false, infoMessage = "Lugar eliminado") }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+                }
+        }
+    }
+
+    fun startTrip(
+        originPlaceId: String?,
+        destPlace: Place,
+        etaMinutes: Int,
+        recipientIds: List<String>,
+    ) {
+        requestRuntimePermissions()
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching {
+                api.startTrip(
+                    TripStartDto(
+                        originPlaceId = originPlaceId,
+                        destPlaceId = destPlace.id,
+                        destLabel = destPlace.name,
+                        etaMinutes = etaMinutes,
+                        recipientMemberIds = recipientIds,
+                    ),
+                )
+            }.onSuccess { dto ->
+                val active = dto.toActiveState()
+                queries.upsertActiveTrip(
+                    id = active.id,
+                    dest_label = active.destLabel,
+                    dest_lat = active.destination.lat,
+                    dest_lng = active.destination.lng,
+                    dest_radius_m = active.radiusMeters.toLong(),
+                    status = dto.status,
+                    eta_minutes = active.etaMinutes.toLong(),
+                    started_at_epoch_sec = active.startedAtEpochSec,
+                    eta_at_epoch_sec = active.etaAtEpochSec,
+                    entered_geofence_epoch_sec = null,
+                )
+                val next = stateMachine.dispatch(SafetyEvent.StartTrip(active))
+                locationTracker.startTracking(active.id)
+                geofenceEngine.registerDestination(
+                    placeId = active.id,
+                    center = active.destination,
+                    radiusMeters = active.radiusMeters,
+                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        safetyState = next,
+                        infoMessage = "Viaje iniciado hacia ${active.destLabel}",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+            }
+        }
+    }
+
+    fun tickEta() {
+        val next = stateMachine.dispatch(SafetyEvent.EtaTick(currentEpochSeconds()))
+        if (next != _uiState.value.safetyState) {
+            _uiState.update { it.copy(safetyState = next) }
+        }
+    }
+
+    fun markArrivedManually() {
+        val current = stateMachine.state
+        val trip = when (current) {
+            is SafetyState.TripActive -> current.trip
+            is SafetyState.TripOverdue -> current.trip
+            else -> return
+        }
+        val lastSample = when (current) {
+            is SafetyState.TripActive -> current.lastSample
+            is SafetyState.TripOverdue -> current.lastSample
+            else -> null
+        }
+        val battery = when (current) {
+            is SafetyState.TripActive -> current.lastBatteryPct
+            is SafetyState.TripOverdue -> current.lastBatteryPct
+            else -> null
+        }
+        val next = stateMachine.dispatch(SafetyEvent.ManualMarkArrived(currentEpochSeconds()))
+        _uiState.update { it.copy(safetyState = next) }
+        scope.launch {
+            completeArrival(trip.id, lastSample, battery)
+        }
+    }
+
+    private suspend fun completeArrival(tripId: String, point: GeoPoint?, batteryPct: Int?) {
+        locationTracker.stopTracking()
+        geofenceEngine.clearAll()
+        queries.clearActiveTrip()
+
+        val dto = TripArriveDto(lat = point?.lat, lng = point?.lng, batteryPct = batteryPct)
+        runCatching {
+            api.arriveTrip(tripId, dto)
+        }.onSuccess {
+            _uiState.update { it.copy(infoMessage = "Aviso de llegada enviado") }
+        }.onFailure {
+            outbox.enqueue(
+                endpoint = "trips/$tripId/arrive",
+                payloadJson = json.encodeToString(dto),
+                nowEpochSec = currentEpochSeconds(),
+            )
+            _uiState.update {
+                it.copy(
+                    pendingOutboxCount = outbox.pendingCount(),
+                    infoMessage = "Llegada guardada offline; se enviará al volver la red",
+                )
+            }
+        }
+    }
+
+    fun cancelTrip() {
+        val current = stateMachine.state
+        val tripId = when (current) {
+            is SafetyState.TripActive -> current.trip.id
+            is SafetyState.TripOverdue -> current.trip.id
+            else -> return
+        }
+        locationTracker.stopTracking()
+        geofenceEngine.clearAll()
+        queries.clearActiveTrip()
+        val next = stateMachine.dispatch(SafetyEvent.CancelTrip)
+        _uiState.update { it.copy(safetyState = next, infoMessage = "Viaje cancelado") }
+
+        scope.launch {
+            runCatching { api.cancelTrip(tripId) }
+        }
+    }
+
+    fun startSosCountdown() {
+        requestRuntimePermissions()
+        val next = stateMachine.dispatch(SafetyEvent.StartSosCountdown(durationSec = 5))
+        _uiState.update { it.copy(safetyState = next) }
+    }
+
+    fun tickSosCountdown() {
+        val prev = stateMachine.state
+        if (prev !is SafetyState.SosCountdown) return
+        val next = stateMachine.dispatch(SafetyEvent.SosCountdownTick(currentEpochSeconds()))
+        _uiState.update { it.copy(safetyState = next) }
+        if (next is SafetyState.SosActive) {
+            triggerActiveSos(next)
+        }
+    }
+
+    private fun triggerActiveSos(sosState: SafetyState.SosActive) {
+        if (_uiState.value.preferences.soundEnabled) {
+            soundController.playSosTone()
+        }
+        locationTracker.startTracking(sosState.activeTrip?.id ?: "sos-active")
+        scope.launch {
+            val dto = SosTriggerDto(
+                tripId = sosState.activeTrip?.id,
+                lat = sosState.lastSample?.lat,
+                lng = sosState.lastSample?.lng,
+                batteryPct = sosState.lastBatteryPct,
+            )
+            runCatching { api.triggerSos(dto) }
+                .onSuccess {
+                    _uiState.update { it.copy(infoMessage = "¡Alerta SOS enviada a tu círculo!") }
+                }
+                .onFailure {
+                    outbox.enqueue(
+                        endpoint = "sos/trigger",
+                        payloadJson = json.encodeToString(dto),
+                        nowEpochSec = currentEpochSeconds(),
+                    )
+                    _uiState.update {
+                        it.copy(
+                            pendingOutboxCount = outbox.pendingCount(),
+                            errorMessage = "Sin red: SOS en cola offline para reintento",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun cancelSosCountdown() {
+        val next = stateMachine.dispatch(SafetyEvent.CancelSosCountdown)
+        _uiState.update { it.copy(safetyState = next) }
+    }
+
+    fun cancelActiveSos() {
+        soundController.stopTone()
+        val prev = stateMachine.state
+        val tripId = (prev as? SafetyState.SosActive)?.activeTrip?.id
+        val next = stateMachine.dispatch(SafetyEvent.CancelActiveSos)
+        if (!next.shouldTrackLocation) {
+            locationTracker.stopTracking()
+        }
+        _uiState.update { it.copy(safetyState = next, infoMessage = "SOS finalizado") }
+        scope.launch {
+            runCatching { api.cancelSos(SosCancelDto(tripId = tripId)) }
+        }
+    }
+
+    fun updatePreferences(updated: AppPreferences) {
+        val session = _uiState.value.session
+        if (session != null) {
+            queries.upsertSession(
+                circle_id = session.circleId,
+                circle_name = session.circleName,
+                member_id = session.memberId,
+                display_name = session.displayName,
+                role = session.role,
+                accessible_mode = if (updated.accessibleMode) 1L else 0L,
+                sound_enabled = if (updated.soundEnabled) 1L else 0L,
+            )
+            scope.launch {
+                runCatching {
+                    api.updateMyDevice(UpdateDeviceDto(soundEnabled = updated.soundEnabled))
+                }
+            }
+        }
+        _uiState.update { it.copy(preferences = updated) }
+    }
+
+    fun flushOutboxNow() {
+        scope.launch {
+            val sent = outbox.flushPending()
+            val remaining = outbox.pendingCount()
+            _uiState.update {
+                it.copy(
+                    pendingOutboxCount = remaining,
+                    infoMessage = if (sent > 0) "Sincronizados $sent evento(s) pendientes" else it.infoMessage,
+                )
+            }
+        }
+    }
+
+    fun shareTextOnWhatsApp(message: String) {
+        whatsAppShare.shareText(message)
+    }
+
+    fun shareCurrentTripOnWhatsApp() {
+        val name = _uiState.value.session?.displayName ?: "Yo"
+        val msg = when (val st = _uiState.value.safetyState) {
+            is SafetyState.TripActive -> {
+                val loc = st.lastSample?.let {
+                    " Ubicación actual: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
+                } ?: ""
+                "Hola, soy $name. Salí hacia ${st.trip.destLabel} (ETA ${st.trip.etaMinutes} min).$loc"
+            }
+
+            is SafetyState.TripOverdue -> {
+                "Hola, soy $name. Mi viaje hacia ${st.trip.destLabel} superó el ETA."
+            }
+
+            is SafetyState.TripArrived -> "Hola, soy $name. ¡Ya llegué bien a ${st.destLabel}!"
+            else -> "Hola, te escribo desde Familia Segura."
+        }
+        whatsAppShare.shareText(msg)
+    }
+
+    fun shareSosOnWhatsApp() {
+        val name = _uiState.value.session?.displayName ?: "Familiar"
+        val sample = when (val st = _uiState.value.safetyState) {
+            is SafetyState.SosActive -> st.lastSample
+            is SafetyState.SosCountdown -> st.lastSample
+            else -> null
+        }
+        val loc = sample?.let {
+            " https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
+        } ?: ""
+        whatsAppShare.shareText("¡ALERTA SOS! Soy $name, necesito ayuda urgente.$loc")
+    }
+
+    fun logout() {
+        soundController.stopTone()
+        locationTracker.stopTracking()
+        geofenceEngine.clearAll()
+        secureStorage.clear()
+        queries.clearActiveTrip()
+        queries.clearPlaces()
+        queries.clearSession()
+        stateMachine.dispatch(SafetyEvent.CancelTrip)
+        _uiState.update {
+            AppUiState(serverBaseUrl = it.serverBaseUrl, preferences = it.preferences)
+        }
+    }
+
+    private fun PlaceDto.toDomain(): Place = Place(
+        id = id,
+        name = name,
+        category = runCatching { PlaceCategory.valueOf(category) }.getOrDefault(PlaceCategory.OTHER),
+        location = GeoPoint(lat, lng),
+        radiusMeters = radiusM,
+    )
+
+    private fun TripDto.toActiveState(): ActiveTripState {
+        val startSec = parseIsoEpoch(startedAt) ?: currentEpochSeconds()
+        val etaSec = parseIsoEpoch(etaAt) ?: (startSec + etaMinutes * 60L)
+        return ActiveTripState(
+            id = id,
+            destLabel = destLabel,
+            destination = GeoPoint(destLat, destLng),
+            radiusMeters = destRadiusM,
+            etaMinutes = etaMinutes,
+            startedAtEpochSec = startSec,
+            etaAtEpochSec = etaSec,
+            recipientIds = recipientIds,
+        )
+    }
+
+    private fun parseIsoEpoch(value: String): Long? =
+        runCatching { Instant.parse(value).epochSeconds }.getOrNull()
+
+    private fun readableError(err: Throwable): String {
+        return when (err) {
+            is ApiException -> err.message
+            else -> err.message ?: "Error de conexión"
+        }
+    }
+}
