@@ -34,6 +34,7 @@ import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.PlaceCategory
 import com.familiasegura.platform.MapPickerView
 import com.familiasegura.ui.theme.LocalAccessibleMode
+import com.familiasegura.ui.theme.familiaTextFieldColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +75,7 @@ fun PlacesScreen(
             value = name,
             onValueChange = { name = it },
             label = { Text("Nombre del lugar (ej. Casa, Trabajo)") },
+            colors = familiaTextFieldColors(),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.AppPreferences
 import com.familiasegura.ui.theme.LocalAccessibleMode
+import com.familiasegura.ui.theme.familiaTextFieldColors
 
 @Composable
 fun SettingsScreen(
@@ -98,6 +99,7 @@ fun SettingsScreen(
                     value = serverUrlDraft,
                     onValueChange = { serverUrlDraft = it },
                     label = { Text("URL base API (/api/familia/)") },
+                    colors = familiaTextFieldColors(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

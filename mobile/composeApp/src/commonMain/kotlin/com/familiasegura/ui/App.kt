@@ -32,6 +32,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -98,188 +99,194 @@ fun App() {
     }
 
     FamiliaSeguraTheme(accessibleMode = state.preferences.accessibleMode) {
-        if (showSplash) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(EmeraldPrimary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            if (showSplash) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(EmeraldPrimary),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    BrandShieldLogo(size = 96.dp, inverted = true)
-                    Text(
-                        "Familia Segura",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
-                    )
-                }
-            }
-            return@FamiliaSeguraTheme
-        }
-
-        if (state.session == null) {
-            OnboardingScreen(
-                state = state,
-                onCreateCircle = { circleName, displayName ->
-                    repository.createCircle(circleName, displayName)
-                },
-                onJoinCircle = { code, displayName ->
-                    repository.joinCircle(code, displayName)
-                },
-                onSaveServerUrl = { repository.updateServerUrl(it) },
-                onTestHealth = { repository.testHealth() },
-            )
-            return@FamiliaSeguraTheme
-        }
-
-        val btnMinHeight = if (state.preferences.accessibleMode) 64.dp else 48.dp
-
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        titleContentColor = Color.White,
-                        actionIconContentColor = Color.White,
-                    ),
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            BrandShieldLogo(size = 28.dp, inverted = true)
-                            Text(state.session?.circleName ?: "Familia Segura")
-                        }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                repository.updatePreferences(
-                                    state.preferences.copy(soundEnabled = !state.preferences.soundEnabled),
-                                )
-                            },
-                        ) {
-                            Icon(
-                                imageVector = if (state.preferences.soundEnabled) {
-                                    Icons.Default.NotificationsActive
-                                } else {
-                                    Icons.Default.NotificationsOff
-                                },
-                                contentDescription = "Alternar sonido",
-                            )
-                        }
-                    },
-                )
-            },
-            bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = selectedTab == MainTab.HOME,
-                        onClick = { selectedTab = MainTab.HOME },
-                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text(MainTab.HOME.label) },
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == MainTab.PLACES,
-                        onClick = { selectedTab = MainTab.PLACES },
-                        icon = { Icon(Icons.Default.Place, contentDescription = null) },
-                        label = { Text(MainTab.PLACES.label) },
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == MainTab.CIRCLE,
-                        onClick = { selectedTab = MainTab.CIRCLE },
-                        icon = { Icon(Icons.Default.Group, contentDescription = null) },
-                        label = { Text(MainTab.CIRCLE.label) },
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == MainTab.SETTINGS,
-                        onClick = { selectedTab = MainTab.SETTINGS },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text(MainTab.SETTINGS.label) },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SosBanner(
-                    safetyState = state.safetyState,
-                    minHeightDp = btnMinHeight.value,
-                    onStartSos = { repository.startSosCountdown() },
-                    onCancelCountdown = { repository.cancelSosCountdown() },
-                    onCancelActiveSos = { repository.cancelActiveSos() },
-                    onShareSosWhatsApp = { repository.shareSosOnWhatsApp() },
-                )
-
-                val feedback = state.errorMessage ?: state.infoMessage
-                if (feedback != null) {
-                    val isErr = state.errorMessage != null
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isErr) MaterialTheme.colorScheme.errorContainer
-                            else MaterialTheme.colorScheme.primaryContainer,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(feedback)
-                            TextButton(onClick = { repository.clearMessages() }) {
-                                Text("Cerrar")
+                        BrandShieldLogo(size = 96.dp, inverted = true)
+                        Text(
+                            "Familia Segura",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White,
+                        )
+                    }
+                }
+                return@Surface
+            }
+
+            if (state.session == null) {
+                OnboardingScreen(
+                    state = state,
+                    onCreateCircle = { circleName, displayName ->
+                        repository.createCircle(circleName, displayName)
+                    },
+                    onJoinCircle = { code, displayName ->
+                        repository.joinCircle(code, displayName)
+                    },
+                    onSaveServerUrl = { repository.updateServerUrl(it) },
+                    onTestHealth = { repository.testHealth() },
+                )
+                return@Surface
+            }
+
+            val btnMinHeight = if (state.preferences.accessibleMode) 64.dp else 48.dp
+
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            titleContentColor = Color.White,
+                            actionIconContentColor = Color.White,
+                        ),
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                BrandShieldLogo(size = 28.dp, inverted = true)
+                                Text(state.session?.circleName ?: "Familia Segura")
+                            }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = {
+                                    repository.updatePreferences(
+                                        state.preferences.copy(soundEnabled = !state.preferences.soundEnabled),
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (state.preferences.soundEnabled) {
+                                        Icons.Default.NotificationsActive
+                                    } else {
+                                        Icons.Default.NotificationsOff
+                                    },
+                                    contentDescription = "Alternar sonido",
+                                )
+                            }
+                        },
+                    )
+                },
+                bottomBar = {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = selectedTab == MainTab.HOME,
+                            onClick = { selectedTab = MainTab.HOME },
+                            icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                            label = { Text(MainTab.HOME.label) },
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == MainTab.PLACES,
+                            onClick = { selectedTab = MainTab.PLACES },
+                            icon = { Icon(Icons.Default.Place, contentDescription = null) },
+                            label = { Text(MainTab.PLACES.label) },
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == MainTab.CIRCLE,
+                            onClick = { selectedTab = MainTab.CIRCLE },
+                            icon = { Icon(Icons.Default.Group, contentDescription = null) },
+                            label = { Text(MainTab.CIRCLE.label) },
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == MainTab.SETTINGS,
+                            onClick = { selectedTab = MainTab.SETTINGS },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text(MainTab.SETTINGS.label) },
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SosBanner(
+                        safetyState = state.safetyState,
+                        minHeightDp = btnMinHeight.value,
+                        onStartSos = { repository.startSosCountdown() },
+                        onCancelCountdown = { repository.cancelSosCountdown() },
+                        onCancelActiveSos = { repository.cancelActiveSos() },
+                        onShareSosWhatsApp = { repository.shareSosOnWhatsApp() },
+                    )
+
+                    val feedback = state.errorMessage ?: state.infoMessage
+                    if (feedback != null) {
+                        val isErr = state.errorMessage != null
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isErr) MaterialTheme.colorScheme.errorContainer
+                                else MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(feedback)
+                                TextButton(onClick = { repository.clearMessages() }) {
+                                    Text("Cerrar")
+                                }
                             }
                         }
                     }
-                }
 
-                when (selectedTab) {
-                    MainTab.HOME -> HomeTripScreen(
-                        state = state,
-                        onStartTrip = { originId, dest, eta, recipients ->
-                            repository.startTrip(originId, dest, eta, recipients)
-                        },
-                        onMarkArrived = { repository.markArrivedManually() },
-                        onCancelTrip = { repository.cancelTrip() },
-                        onShareTripWhatsApp = { repository.shareCurrentTripOnWhatsApp() },
-                        onGoToPlaces = { selectedTab = MainTab.PLACES },
-                        modifier = Modifier.weight(1f),
-                    )
+                    when (selectedTab) {
+                        MainTab.HOME -> HomeTripScreen(
+                            state = state,
+                            onStartTrip = { originId, dest, eta, recipients ->
+                                repository.startTrip(originId, dest, eta, recipients)
+                            },
+                            onMarkArrived = { repository.markArrivedManually() },
+                            onCancelTrip = { repository.cancelTrip() },
+                            onShareTripWhatsApp = { repository.shareCurrentTripOnWhatsApp() },
+                            onGoToPlaces = { selectedTab = MainTab.PLACES },
+                            modifier = Modifier.weight(1f),
+                        )
 
-                    MainTab.PLACES -> PlacesScreen(
-                        state = state,
-                        onCreatePlace = { name, cat, pt, radius ->
-                            repository.createPlace(name, cat, pt, radius)
-                        },
-                        onDeletePlace = { repository.deletePlace(it) },
-                        modifier = Modifier.weight(1f),
-                    )
+                        MainTab.PLACES -> PlacesScreen(
+                            state = state,
+                            onCreatePlace = { name, cat, pt, radius ->
+                                repository.createPlace(name, cat, pt, radius)
+                            },
+                            onDeletePlace = { repository.deletePlace(it) },
+                            modifier = Modifier.weight(1f),
+                        )
 
-                    MainTab.CIRCLE -> CircleScreen(
-                        state = state,
-                        onRotateCode = { repository.rotateInviteCode() },
-                        onCreateExternalContact = { name, channel ->
-                            repository.createExternalContact(name, channel)
-                        },
-                        onShareWhatsApp = { repository.shareTextOnWhatsApp(it) },
-                        onRefreshCircle = { repository.refreshCircle() },
-                        modifier = Modifier.weight(1f),
-                    )
+                        MainTab.CIRCLE -> CircleScreen(
+                            state = state,
+                            onRotateCode = { repository.rotateInviteCode() },
+                            onCreateExternalContact = { name, channel ->
+                                repository.createExternalContact(name, channel)
+                            },
+                            onShareWhatsApp = { repository.shareTextOnWhatsApp(it) },
+                            onRefreshCircle = { repository.refreshCircle() },
+                            modifier = Modifier.weight(1f),
+                        )
 
-                    MainTab.SETTINGS -> SettingsScreen(
-                        state = state,
-                        onPreferencesChanged = { repository.updatePreferences(it) },
-                        onSaveServerUrl = { repository.updateServerUrl(it) },
-                        onTestHealth = { repository.testHealth() },
-                        onFlushOutbox = { repository.flushOutboxNow() },
-                        onLogout = { repository.logout() },
-                        modifier = Modifier.weight(1f),
-                    )
+                        MainTab.SETTINGS -> SettingsScreen(
+                            state = state,
+                            onPreferencesChanged = { repository.updatePreferences(it) },
+                            onSaveServerUrl = { repository.updateServerUrl(it) },
+                            onTestHealth = { repository.testHealth() },
+                            onFlushOutbox = { repository.flushOutboxNow() },
+                            onLogout = { repository.logout() },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }

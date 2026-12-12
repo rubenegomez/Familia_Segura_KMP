@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +49,7 @@ import com.familiasegura.ui.theme.EmeraldDark
 import com.familiasegura.ui.theme.EmeraldLight
 import com.familiasegura.ui.theme.EmeraldPrimary
 import com.familiasegura.ui.theme.LocalAccessibleMode
+import com.familiasegura.ui.theme.familiaTextFieldColors
 
 @Composable
 fun OnboardingScreen(
@@ -79,6 +83,8 @@ fun OnboardingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -89,23 +95,39 @@ fun OnboardingScreen(
         ) {
             BrandShieldLogo(size = 44.dp)
             Column(modifier = Modifier.weight(1f)) {
-                Text("Familia Segura", style = MaterialTheme.typography.headlineMedium)
-                Text("Sin contraseñas", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Familia Segura",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    "Sin contraseñas",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             TextButton(onClick = { showWelcome = true }) {
                 Text("Volver")
             }
         }
 
+        val chipColors = FilterChipDefaults.filterChipColors(
+            containerColor = Color.White,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = createMode,
                 onClick = { createMode = true },
+                colors = chipColors,
                 label = { Text("Crear círculo") },
             )
             FilterChip(
                 selected = !createMode,
                 onClick = { createMode = false },
+                colors = chipColors,
                 label = { Text("Unirme con código") },
             )
         }
@@ -120,11 +142,14 @@ fun OnboardingScreen(
             }
         }
 
+        val fieldColors = familiaTextFieldColors()
         if (createMode) {
             OutlinedTextField(
                 value = circleName,
                 onValueChange = { circleName = it },
                 label = { Text("Nombre de la familia / círculo") },
+                placeholder = { Text("Ej: Familia Gómez") },
+                colors = fieldColors,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -133,6 +158,8 @@ fun OnboardingScreen(
                 value = inviteCode,
                 onValueChange = { inviteCode = it.uppercase().take(6) },
                 label = { Text("Código de invitación (6 caracteres)") },
+                placeholder = { Text("Ej: A7K9M2") },
+                colors = fieldColors,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -142,6 +169,8 @@ fun OnboardingScreen(
             value = displayName,
             onValueChange = { displayName = it },
             label = { Text("Tu nombre") },
+            placeholder = { Text("Ej: Rubén") },
+            colors = fieldColors,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -171,7 +200,10 @@ fun OnboardingScreen(
         }
 
         if (showServerConfig) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -180,6 +212,7 @@ fun OnboardingScreen(
                         value = serverUrlDraft,
                         onValueChange = { serverUrlDraft = it },
                         label = { Text("URL base API (/api/familia/)") },
+                        colors = fieldColors,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -212,6 +245,8 @@ private fun WelcomeStage(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
         Box(

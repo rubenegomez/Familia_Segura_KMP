@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.ui.theme.LocalAccessibleMode
+import com.familiasegura.ui.theme.familiaTextFieldColors
 
 @Composable
 fun CircleScreen(
@@ -94,6 +95,7 @@ fun CircleScreen(
                     value = contactName,
                     onValueChange = { contactName = it },
                     label = { Text("Nombre del familiar (ej. Abuela)") },
+                    colors = familiaTextFieldColors(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

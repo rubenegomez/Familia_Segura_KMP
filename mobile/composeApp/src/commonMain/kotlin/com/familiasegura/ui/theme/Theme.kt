@@ -2,7 +2,9 @@ package com.familiasegura.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -44,8 +46,23 @@ private val FamiliaLightColors = lightColorScheme(
     surface = Color.White,
     onSurface = Color(0xFF13201C),
     surfaceVariant = Color(0xFFEAF0ED),
-    onSurfaceVariant = Color(0xFF4B5E58),
-    outline = Color(0xFFC9D5CF),
+    onSurfaceVariant = Color(0xFF2E423B),
+    outline = Color(0xFF6E827A),
+)
+
+@Composable
+fun familiaTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White,
+    focusedTextColor = Color(0xFF13201C),
+    unfocusedTextColor = Color(0xFF13201C),
+    focusedLabelColor = EmeraldPrimary,
+    unfocusedLabelColor = Color(0xFF2E423B),
+    focusedPlaceholderColor = Color(0xFF5A6E66),
+    unfocusedPlaceholderColor = Color(0xFF5A6E66),
+    focusedBorderColor = EmeraldPrimary,
+    unfocusedBorderColor = Color(0xFF6E827A),
+    cursorColor = EmeraldPrimary,
 )
 
 private val FamiliaShapes = Shapes(
