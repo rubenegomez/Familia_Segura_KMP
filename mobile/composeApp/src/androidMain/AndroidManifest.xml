@@ -47,7 +47,7 @@
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="familia_segura_alerts_v2" />
+            android:value="familia_segura_alerts_v3" />
 
         <receiver
             android:name=".SosAlarmDismissReceiver"

@@ -14,11 +14,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.familiasegura.domain.model.extractInviteCode
 import com.familiasegura.platform.AndroidPlatformHolder
-import com.familiasegura.platform.AndroidVoiceAnnouncer
 import com.familiasegura.platform.InviteDeepLinkBridge
 import com.familiasegura.platform.NOTIFICATION_ID_SOS
 import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.PickedContact
+import com.familiasegura.platform.SosAlarmPlayer
 import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.platform.initializePushNotifications
 import com.familiasegura.ui.App
@@ -106,6 +106,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_SOS)
+        SosAlarmPlayer.stop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -120,7 +126,7 @@ class MainActivity : ComponentActivity() {
             intent?.hasExtra("event_type") == true
         ) {
             getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_SOS)
-            AndroidVoiceAnnouncer.stop()
+            SosAlarmPlayer.stop()
             NotificationBridge.requestOpenNotifications()
         }
         val dataUri = intent?.data?.toString()

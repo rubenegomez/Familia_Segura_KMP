@@ -2,7 +2,6 @@ package com.familiasegura.platform
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -98,8 +97,8 @@ actual fun requestRuntimePermissions() {
     AndroidPlatformHolder.onRequestRuntimePermissions?.invoke()
 }
 
-private const val CHANNEL_ALERTS = "familia_segura_alerts_v2"
-private const val CHANNEL_SOS = "familia_segura_sos_v2"
+private const val CHANNEL_ALERTS = "familia_segura_alerts_v3"
+private const val CHANNEL_SOS = "familia_segura_sos_v3"
 const val NOTIFICATION_ID_SOS = 9110
 
 private fun ensureNotificationChannels(context: Context) {
@@ -108,34 +107,26 @@ private fun ensureNotificationChannels(context: Context) {
         runCatching {
             manager.deleteNotificationChannel("familia_segura_alerts")
             manager.deleteNotificationChannel("familia_segura_sos")
+            manager.deleteNotificationChannel("familia_segura_alerts_v2")
+            manager.deleteNotificationChannel("familia_segura_sos_v2")
         }
 
-        val travelSoundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.viaje_chime}")
-        val travelAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
         val normal = NotificationChannel(
             CHANNEL_ALERTS,
             "Avisos de viaje y llegada",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            setSound(travelSoundUri, travelAttrs)
+            setSound(null, null)
             enableVibration(true)
             vibrationPattern = longArrayOf(0L, 180L, 90L, 180L)
         }
 
-        val sosSoundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.sos_siren}")
-        val sosAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
         val sos = NotificationChannel(
             CHANNEL_SOS,
             "Alarma crítica SOS y ETA vencido",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            setSound(sosSoundUri, sosAttrs)
+            setSound(null, null)
             enableVibration(true)
             vibrationPattern = longArrayOf(0L, 500L, 150L, 500L, 150L, 500L, 150L, 500L)
             setBypassDnd(true)
@@ -194,6 +185,7 @@ actual fun showLocalStatusBarNotification(
         .setContentTitle(title)
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setSound(null)
         .setAutoCancel(!isCritical)
         .setContentIntent(pendingIntent)
 
@@ -221,9 +213,6 @@ actual fun showLocalStatusBarNotification(
     }
 
     val notification = builder.build()
-    if (isCritical) {
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
-    }
 
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     val id = if (isCritical) NOTIFICATION_ID_SOS else (System.currentTimeMillis() and 0x7FFFFFFF).toInt()

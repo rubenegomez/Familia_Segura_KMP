@@ -1,9 +1,9 @@
 package com.familiasegura.app
 
 import com.familiasegura.platform.AndroidPlatformHolder
-import com.familiasegura.platform.AndroidVoiceAnnouncer
 import com.familiasegura.platform.IncomingPushNotice
 import com.familiasegura.platform.NotificationBridge
+import com.familiasegura.platform.SosAlarmPlayer
 import com.familiasegura.platform.showLocalStatusBarNotification
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -37,16 +37,17 @@ class FamiliaFirebaseMessagingService : FirebaseMessagingService() {
             body = body.ifBlank { title },
             isCritical = isCritical,
         )
-        val spoken = if (isCritical) {
-            "Atención. $title"
+        if (isCritical) {
+            SosAlarmPlayer.startCriticalAlarm(
+                context = applicationContext,
+                spokenText = "Atención. $title",
+            )
         } else {
-            "Familia Segura. $title"
+            SosAlarmPlayer.playTravelNotice(
+                context = applicationContext,
+                spokenText = "Familia Segura. $title",
+            )
         }
-        AndroidVoiceAnnouncer.speak(
-            context = applicationContext,
-            text = spoken,
-            isCritical = isCritical,
-        )
         NotificationBridge.emitIncomingPush(
             IncomingPushNotice(
                 title = title,
