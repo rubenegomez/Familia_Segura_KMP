@@ -31,6 +31,22 @@ Aplicación nativa de seguridad familiar (**Kotlin Multiplatform + Compose Multi
 6. `trip_recipients`: contactos elegidos por viaje.
 7. `alert_events`: historial y deduplicación de eventos (`TRIP_STARTED`, `ARRIVED`, `ETA_OVERDUE`, `SOS`).
 
+## Despliegue en Producción (Oracle Cloud + Podman)
+
+1. Clonar en `/home/ubuntu/Proyectos/familia-segura`, configurar `backend/.env` con claves VAPID (`Web Push`) y construir la imagen:
+   ```bash
+   cd /home/ubuntu/Proyectos/familia-segura/backend
+   podman build -t localhost/familia-segura-api:latest .
+   podman run -d --name familia-segura-api --network podman --restart always --env-file .env -v ./data:/app/data:Z localhost/familia-segura-api:latest
+   ```
+2. Agregar el bloque de [backend/Caddyfile.snippet](backend/Caddyfile.snippet) en `/home/ubuntu/Proyectos/loco-pedal-api/Caddyfile` antes de `@dotnet`, validar con `caddy validate` y recargar con `caddy reload`.
+3. Para activar el Bot de Telegram tras crearlo en `@BotFather`, cargar `TELEGRAM_BOT_TOKEN` y `TELEGRAM_BOT_USERNAME` en `.env`, reiniciar el contenedor y registrar el webhook:
+   ```bash
+   curl -X POST "https://api.telegram.org/bot<TOKEN>/setWebhook" \
+     -H "Content-Type: application/json" \
+     -d '{"url":"https://ellocodelpedal.duckdns.org/api/familia/telegram/webhook","secret_token":"<TELEGRAM_WEBHOOK_SECRET>"}'
+   ```
+
 ## Comandos de Verificación
 
 ### Backend

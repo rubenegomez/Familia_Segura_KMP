@@ -1,3 +1,7 @@
-# Fragmento para agregar dentro del bloque principal de Caddyfile (antes de `reverse_proxy locopedal-api:8080`)
-reverse_proxy /api/familia/* familia-segura-api:8001
-reverse_proxy /familia/* familia-segura-api:8001
+# Bloque para agregar dentro de Caddyfile (antes de `@dotnet`)
+@familia {
+    path /api/familia* /familia*
+}
+handle @familia {
+    reverse_proxy familia-segura-api:8001
+}

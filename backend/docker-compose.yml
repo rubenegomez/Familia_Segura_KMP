@@ -12,8 +12,8 @@ services:
     volumes:
       - ./data:/app/data:Z
     networks:
-      - locopedal-net
+      - podman
 
 networks:
-  locopedal-net:
+  podman:
     external: true
