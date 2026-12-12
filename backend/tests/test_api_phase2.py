@@ -569,3 +569,39 @@ def test_delete_circle_member_permissions_and_cleanup(harness: ApiHarness) -> No
 
     circle_me = c.get("/api/familia/circles/me", headers=_auth_header(admin_a["auth_token"])).json()
     assert [m["id"] for m in circle_me["members"]] == [admin_a["member_id"]]
+
+
+def test_list_circle_alerts_isolation(harness: ApiHarness) -> None:
+    c = harness.client
+    admin_a = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Familia A", "display_name": "Rubén"},
+    ).json()
+    admin_b = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Familia B", "display_name": "Otro"},
+    ).json()
+
+    r_trip = c.post(
+        "/api/familia/trips",
+        headers=_auth_header(admin_a["auth_token"]),
+        json={"dest_lat": -34.6, "dest_lng": -58.38, "dest_label": "Casa", "eta_minutes": 20},
+    )
+    assert r_trip.status_code == 201
+
+    r_sos = c.post(
+        "/api/familia/sos/trigger",
+        headers=_auth_header(admin_a["auth_token"]),
+        json={"lat": -34.601, "lng": -58.381, "battery_pct": 40},
+    )
+    assert r_sos.status_code == 201
+
+    alerts_a = c.get("/api/familia/alerts", headers=_auth_header(admin_a["auth_token"])).json()
+    assert len(alerts_a) == 2
+    assert alerts_a[0]["type"] == "SOS"
+    assert alerts_a[0]["is_critical"] is True
+    assert alerts_a[0]["map_url"] is not None
+    assert alerts_a[1]["type"] == "TRIP_STARTED"
+
+    alerts_b = c.get("/api/familia/alerts", headers=_auth_header(admin_b["auth_token"])).json()
+    assert alerts_b == []

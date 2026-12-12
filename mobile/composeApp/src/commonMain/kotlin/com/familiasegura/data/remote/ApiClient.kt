@@ -157,6 +157,18 @@ class ApiClient(
     suspend fun ackSos(dto: SosAckDto): AlertEventDto =
         parseOrThrow(httpClient.post { url(endpoint("sos/ack")); setBody(dto) })
 
+    suspend fun getCircleAlerts(): List<CircleAlertDto> =
+        parseOrThrow(httpClient.get { url(endpoint("alerts")) })
+
+    suspend fun registerFcmTokenForBearer(bearerToken: String, fcmToken: String) {
+        val resp = httpClient.patch {
+            url(endpoint("members/me/device"))
+            header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            setBody(UpdateDeviceDto(fcmToken = fcmToken))
+        }
+        ensureSuccess(resp)
+    }
+
     /** Envía un payload JSON crudo desde la cola offline. */
     suspend fun postRawJson(relativeEndpoint: String, rawJson: String) {
         val resp = httpClient.post {

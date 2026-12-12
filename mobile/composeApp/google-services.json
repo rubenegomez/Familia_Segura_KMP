@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "590688215236",
+    "project_id": "familia-segura-d2257",
+    "storage_bucket": "familia-segura-d2257.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:590688215236:android:bdbae35468f79e85c0e991",
+        "android_client_info": {
+          "package_name": "com.familiasegura.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDSVEY2LsciDH5r-uLB8XoKQRHZgZ6qlyY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

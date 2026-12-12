@@ -3,15 +3,19 @@ package com.familiasegura.app
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.familiasegura.platform.AndroidPlatformHolder
+import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.PickedContact
 import com.familiasegura.platform.SosLaunchBridge
+import com.familiasegura.platform.initializePushNotifications
 import com.familiasegura.ui.App
 
 class MainActivity : ComponentActivity() {
@@ -82,6 +86,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleWidgetIntent(intent)
+        initializePushNotifications()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val notifGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!notifGranted) {
+                permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            }
+        }
         setContent {
             App()
         }
@@ -96,6 +110,11 @@ class MainActivity : ComponentActivity() {
     private fun handleWidgetIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(SosAppWidgetProvider.EXTRA_START_SOS_COUNTDOWN, false) == true) {
             SosLaunchBridge.requestSosLaunch()
+        }
+        if (intent?.getBooleanExtra("open_notifications", false) == true ||
+            intent?.hasExtra("event_type") == true
+        ) {
+            NotificationBridge.requestOpenNotifications()
         }
     }
 

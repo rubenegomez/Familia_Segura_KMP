@@ -85,15 +85,34 @@ class FcmChannel(NotificationChannel):
         if not channel.destination or not self.settings.firebase_credentials_path:
             return False
         try:
-            from firebase_admin import messaging
+            import firebase_admin
+            from firebase_admin import credentials, messaging
 
+            if not firebase_admin._apps:
+                firebase_admin.initialize_app(
+                    credentials.Certificate(self.settings.firebase_credentials_path)
+                )
+
+            channel_id = "familia_segura_sos" if payload.is_critical else "familia_segura_alerts"
             msg = messaging.Message(
                 token=channel.destination,
                 notification=messaging.Notification(title=payload.title, body=payload.body),
+                android=messaging.AndroidConfig(
+                    priority="high",
+                    notification=messaging.AndroidNotification(
+                        channel_id=channel_id,
+                        default_sound=True,
+                    ),
+                ),
                 data={
                     "event_type": payload.event_type,
+                    "title": payload.title,
+                    "body": payload.body,
                     "trip_id": payload.trip_id or "",
+                    "alert_id": payload.alert_id or "",
+                    "map_url": payload.map_url or "",
                     "is_critical": str(payload.is_critical).lower(),
+                    "open_notifications": "true",
                 },
             )
             await asyncio.to_thread(messaging.send, msg)

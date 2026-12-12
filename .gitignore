@@ -6,6 +6,7 @@
 *.keystore
 *.pfx
 firebase-service-account.json
+*firebase-adminsdk*.json
 
 # Python / Backend
 __pycache__/

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.db import SessionLocal, init_db
-from app.routers import circles, health, places, sos, telegram, trips, webpush
+from app.routers import alerts, circles, health, places, sos, telegram, trips, webpush
 from app.services.notifier import build_default_dispatcher
 from app.workers.eta_watcher import run_eta_watcher_loop
 
@@ -48,6 +48,7 @@ app.add_middleware(
 )
 app.include_router(health.router)
 app.include_router(circles.router)
+app.include_router(alerts.router)
 app.include_router(places.router)
 app.include_router(trips.router)
 app.include_router(sos.router)

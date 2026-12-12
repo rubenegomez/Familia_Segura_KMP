@@ -189,6 +189,23 @@ class AlertEventOut(BaseModel):
     created_at: datetime
 
 
+class CircleAlertOut(BaseModel):
+    id: str
+    circle_id: str
+    trip_id: str | None
+    triggered_by_member_id: str
+    sender_name: str
+    type: str
+    title: str
+    body: str
+    lat: float | None
+    lng: float | None
+    map_url: str | None
+    battery_pct: int | None
+    is_critical: bool
+    created_at: datetime
+
+
 class WebPushKeys(BaseModel):
     p256dh: str = Field(..., min_length=1)
     auth: str = Field(..., min_length=1)

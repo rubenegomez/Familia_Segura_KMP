@@ -252,6 +252,18 @@ actual fun provideWhatsAppShareLauncher(): WhatsAppShareLauncher = IosWhatsAppSh
 
 actual fun provideEmergencyDialer(): EmergencyDialer = IosEmergencyDialer()
 
+actual fun initializePushNotifications() {
+    // Pendiente de conectar UNUserNotificationCenter / APNs en iOS.
+}
+
+actual fun showLocalStatusBarNotification(
+    title: String,
+    body: String,
+    isCritical: Boolean,
+) {
+    // Pendiente de conectar UNUserNotificationCenter en iOS.
+}
+
 @Composable
 actual fun MapPickerView(
     center: GeoPoint,

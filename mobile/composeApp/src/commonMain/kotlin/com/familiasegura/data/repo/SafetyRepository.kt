@@ -5,6 +5,7 @@ import com.familiasegura.data.local.db.FamiliaSeguraDb
 import com.familiasegura.data.remote.ApiClient
 import com.familiasegura.data.remote.ApiException
 import com.familiasegura.data.remote.AuthSessionDto
+import com.familiasegura.data.remote.CircleAlertDto
 import com.familiasegura.data.remote.CircleDetailDto
 import com.familiasegura.data.remote.CreateCircleDto
 import com.familiasegura.data.remote.CreateExternalContactDto
@@ -12,6 +13,7 @@ import com.familiasegura.data.remote.ExternalContactLinkDto
 import com.familiasegura.data.remote.JoinCircleDto
 import com.familiasegura.data.remote.PlaceCreateDto
 import com.familiasegura.data.remote.PlaceDto
+import com.familiasegura.data.remote.SosAckDto
 import com.familiasegura.data.remote.SosCancelDto
 import com.familiasegura.data.remote.SosTriggerDto
 import com.familiasegura.data.remote.TripArriveDto
@@ -39,6 +41,7 @@ import com.familiasegura.platform.EmergencyDialer
 import com.familiasegura.platform.GeofenceEngine
 import com.familiasegura.platform.LocationEventBridge
 import com.familiasegura.platform.LocationTracker
+import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.SecureStorage
 import com.familiasegura.platform.WhatsAppShareLauncher
 import com.familiasegura.platform.createDatabaseDriver
@@ -70,12 +73,22 @@ data class SessionInfo(
     val role: String,
 )
 
+data class LocalNotice(
+    val id: Long,
+    val title: String,
+    val body: String,
+    val epochSec: Long,
+)
+
 data class AppUiState(
     val session: SessionInfo? = null,
     val savedCircles: List<SavedCircleAccount> = emptyList(),
     val circle: CircleDetailDto? = null,
     val places: List<Place> = emptyList(),
     val circleTrips: List<TripDto> = emptyList(),
+    val circleAlerts: List<CircleAlertDto> = emptyList(),
+    val localNotices: List<LocalNotice> = emptyList(),
+    val unreadAlertsCount: Int = 0,
     val safetyState: SafetyState = SafetyState.Idle,
     val preferences: AppPreferences = AppPreferences(),
     val emergencyContacts: List<EmergencyContact> = emptyList(),
@@ -101,6 +114,10 @@ class SafetyRepository(
     private val queries = db.familiaSeguraQueries
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     private val stateMachine = TripStateMachine()
+    private val seenAlertIds = mutableSetOf<String>()
+    private var alertsBootstrapped = false
+    private var noticeSeq = 0L
+    private var lastObservedInfo: String? = null
 
     private val api = ApiClient(
         baseUrlProvider = { _uiState.value.serverBaseUrl },
@@ -135,6 +152,8 @@ class SafetyRepository(
     init {
         restoreFromLocalDb()
         observeLocationSamples()
+        observePushNotifications()
+        observeLocalNotices()
         if (_uiState.value.session != null) {
             scope.launch {
                 flushOutboxNow()
@@ -223,6 +242,64 @@ class SafetyRepository(
             LocationEventBridge.samples.collect { sample ->
                 handleLocationSample(sample)
             }
+        }
+    }
+
+    private fun observePushNotifications() {
+        scope.launch {
+            NotificationBridge.fcmToken.collect { token ->
+                if (!token.isNullOrBlank()) {
+                    syncFcmTokenAllCircles(token)
+                }
+            }
+        }
+        scope.launch {
+            NotificationBridge.incomingPushes.collect { push ->
+                appendLocalNotice(title = push.title, body = push.body, incrementUnread = true)
+                if (_uiState.value.session != null) {
+                    syncAllInternal()
+                }
+            }
+        }
+    }
+
+    private fun observeLocalNotices() {
+        scope.launch {
+            _uiState.collect { state ->
+                val msg = state.infoMessage
+                if (!msg.isNullOrBlank() && msg != lastObservedInfo) {
+                    lastObservedInfo = msg
+                    val title = state.session?.circleName ?: "Familia Segura"
+                    appendLocalNotice(title = title, body = msg, incrementUnread = false)
+                }
+            }
+        }
+    }
+
+    private fun appendLocalNotice(title: String, body: String, incrementUnread: Boolean) {
+        val cleanBody = body.trim()
+        if (cleanBody.isEmpty()) return
+        val item = LocalNotice(
+            id = ++noticeSeq,
+            title = title,
+            body = cleanBody,
+            epochSec = currentEpochSeconds(),
+        )
+        _uiState.update { state ->
+            state.copy(
+                localNotices = (listOf(item) + state.localNotices).take(30),
+                unreadAlertsCount = if (incrementUnread) state.unreadAlertsCount + 1 else state.unreadAlertsCount,
+            )
+        }
+    }
+
+    private suspend fun syncFcmTokenAllCircles(fcmToken: String) {
+        val tokens = _uiState.value.savedCircles
+            .map { it.authToken }
+            .ifEmpty { listOfNotNull(secureStorage.getAuthToken()) }
+            .distinct()
+        tokens.forEach { bearer ->
+            runCatching { api.registerFcmTokenForBearer(bearer, fcmToken) }
         }
     }
 
@@ -320,6 +397,7 @@ class SafetyRepository(
                         circleName = circleName.trim(),
                         displayName = displayName.trim(),
                         platform = currentPlatformName(),
+                        fcmToken = NotificationBridge.fcmToken.value,
                     ),
                 )
             }.onSuccess { auth ->
@@ -347,6 +425,7 @@ class SafetyRepository(
                         inviteCode = inviteCode.trim().uppercase(),
                         displayName = displayName.trim(),
                         platform = currentPlatformName(),
+                        fcmToken = NotificationBridge.fcmToken.value,
                     ),
                 )
             }.onSuccess { auth ->
@@ -487,8 +566,49 @@ class SafetyRepository(
         }
     }
 
+    fun refreshNotifications() {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { api.getCircleAlerts() }
+                .onSuccess { alerts ->
+                    seenAlertIds.addAll(alerts.map { it.id })
+                    alertsBootstrapped = true
+                    _uiState.update {
+                        it.copy(isLoading = false, circleAlerts = alerts, unreadAlertsCount = 0)
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+                }
+        }
+    }
+
+    fun markNotificationsRead() {
+        seenAlertIds.addAll(_uiState.value.circleAlerts.map { it.id })
+        _uiState.update { it.copy(unreadAlertsCount = 0) }
+    }
+
+    fun ackSosAlert(alertId: String) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { api.ackSos(SosAckDto(alertId)) }
+                .onSuccess {
+                    syncAllInternal()
+                    _uiState.update {
+                        it.copy(isLoading = false, infoMessage = "Confirmaste que viste la alerta")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+                }
+        }
+    }
+
     private suspend fun syncAllInternal() {
         if (_uiState.value.session == null) return
+        NotificationBridge.fcmToken.value?.let { token ->
+            syncFcmTokenAllCircles(token)
+        }
         runCatching { api.getMyCircle() }.onSuccess { circle ->
             _uiState.update { it.copy(circle = circle) }
         }
@@ -530,6 +650,21 @@ class SafetyRepository(
         }
         runCatching { api.getCircleTrips() }.onSuccess { trips ->
             _uiState.update { it.copy(circleTrips = trips) }
+        }
+        runCatching { api.getCircleAlerts() }.onSuccess { alerts ->
+            val newUnread = if (!alertsBootstrapped) {
+                seenAlertIds.addAll(alerts.map { it.id })
+                alertsBootstrapped = true
+                0
+            } else {
+                alerts.count { it.id !in seenAlertIds && it.triggeredByMemberId != _uiState.value.session?.memberId }
+            }
+            _uiState.update { state ->
+                state.copy(
+                    circleAlerts = alerts,
+                    unreadAlertsCount = maxOf(state.unreadAlertsCount, newUnread),
+                )
+            }
         }
     }
 

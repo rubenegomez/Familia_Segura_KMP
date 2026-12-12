@@ -15,11 +15,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,12 +57,14 @@ import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.SafetyRepository
 import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.trip.SafetyState
+import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.ui.components.AdBannerSlot
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.screens.AboutScreen
 import com.familiasegura.ui.screens.CircleScreen
 import com.familiasegura.ui.screens.HomeTripScreen
+import com.familiasegura.ui.screens.NotificationsScreen
 import com.familiasegura.ui.screens.OnboardingScreen
 import com.familiasegura.ui.screens.PlacesScreen
 import com.familiasegura.ui.screens.SettingsScreen
@@ -81,13 +86,28 @@ fun App() {
     val repository = remember { SafetyRepository(scope = scope) }
     val state by repository.uiState.collectAsState()
     val widgetSosTrigger by SosLaunchBridge.trigger.collectAsState()
+    val openNotificationsTrigger by NotificationBridge.openNotifications.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var showAbout by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         delay(700L)
         showSplash = false
+    }
+
+    LaunchedEffect(openNotificationsTrigger, state.session) {
+        if (openNotificationsTrigger) {
+            NotificationBridge.consumeOpenNotifications()
+            if (state.session != null) {
+                showSplash = false
+                showAbout = false
+                showNotifications = true
+                repository.refreshNotifications()
+                repository.markNotificationsRead()
+            }
+        }
     }
 
     LaunchedEffect(widgetSosTrigger, state.session) {
@@ -182,7 +202,36 @@ fun App() {
                         },
                         actions = {
                             IconButton(
-                                onClick = { showAbout = !showAbout },
+                                onClick = {
+                                    val opening = !showNotifications
+                                    showNotifications = opening
+                                    showAbout = false
+                                    if (opening) {
+                                        repository.refreshNotifications()
+                                        repository.markNotificationsRead()
+                                    }
+                                },
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (state.unreadAlertsCount > 0) {
+                                            Badge {
+                                                Text(state.unreadAlertsCount.coerceAtMost(99).toString())
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Notifications,
+                                        contentDescription = "Notificaciones",
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    showNotifications = false
+                                    showAbout = !showAbout
+                                },
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Info,
@@ -211,36 +260,40 @@ fun App() {
                 bottomBar = {
                     NavigationBar {
                         NavigationBarItem(
-                            selected = !showAbout && selectedTab == MainTab.HOME,
+                            selected = !showAbout && !showNotifications && selectedTab == MainTab.HOME,
                             onClick = {
                                 showAbout = false
+                                showNotifications = false
                                 selectedTab = MainTab.HOME
                             },
                             icon = { Icon(Icons.Default.Home, contentDescription = null) },
                             label = { Text(MainTab.HOME.label) },
                         )
                         NavigationBarItem(
-                            selected = !showAbout && selectedTab == MainTab.PLACES,
+                            selected = !showAbout && !showNotifications && selectedTab == MainTab.PLACES,
                             onClick = {
                                 showAbout = false
+                                showNotifications = false
                                 selectedTab = MainTab.PLACES
                             },
                             icon = { Icon(Icons.Default.Place, contentDescription = null) },
                             label = { Text(MainTab.PLACES.label) },
                         )
                         NavigationBarItem(
-                            selected = !showAbout && selectedTab == MainTab.CIRCLE,
+                            selected = !showAbout && !showNotifications && selectedTab == MainTab.CIRCLE,
                             onClick = {
                                 showAbout = false
+                                showNotifications = false
                                 selectedTab = MainTab.CIRCLE
                             },
                             icon = { Icon(Icons.Default.Group, contentDescription = null) },
                             label = { Text(MainTab.CIRCLE.label) },
                         )
                         NavigationBarItem(
-                            selected = !showAbout && selectedTab == MainTab.SETTINGS,
+                            selected = !showAbout && !showNotifications && selectedTab == MainTab.SETTINGS,
                             onClick = {
                                 showAbout = false
+                                showNotifications = false
                                 selectedTab = MainTab.SETTINGS
                             },
                             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
@@ -267,18 +320,16 @@ fun App() {
                         onDialEmergency = { repository.dialEmergencyContact(it) },
                     )
 
-                    val feedback = state.errorMessage ?: state.infoMessage
-                    if (feedback != null) {
-                        val isErr = state.errorMessage != null
+                    val errorMsg = state.errorMessage
+                    if (errorMsg != null) {
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isErr) MaterialTheme.colorScheme.errorContainer
-                                else MaterialTheme.colorScheme.primaryContainer,
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
-                                Text(feedback)
+                                Text(errorMsg, color = MaterialTheme.colorScheme.onErrorContainer)
                                 TextButton(onClick = { repository.clearMessages() }) {
                                     Text("Cerrar")
                                 }
@@ -286,7 +337,18 @@ fun App() {
                         }
                     }
 
-                    if (showAbout) {
+                    if (showNotifications) {
+                        NotificationsScreen(
+                            state = state,
+                            onRefresh = {
+                                repository.refreshNotifications()
+                                repository.markNotificationsRead()
+                            },
+                            onAckAlert = { alertId -> repository.ackSosAlert(alertId) },
+                            onBack = { showNotifications = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else if (showAbout) {
                         AboutScreen(
                             onBack = { showAbout = false },
                             modifier = Modifier.weight(1f),

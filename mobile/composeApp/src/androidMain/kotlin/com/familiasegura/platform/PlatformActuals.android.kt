@@ -1,9 +1,13 @@
 package com.familiasegura.platform
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -32,15 +36,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.familiasegura.app.MainActivity
 import com.familiasegura.data.local.db.FamiliaSeguraDb
 import com.familiasegura.domain.model.GeoPoint
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.firebase.messaging.FirebaseMessaging
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import org.maplibre.android.MapLibre
@@ -85,6 +92,83 @@ actual fun currentPlatformName(): String = "ANDROID"
 
 actual fun requestRuntimePermissions() {
     AndroidPlatformHolder.onRequestRuntimePermissions?.invoke()
+}
+
+private const val CHANNEL_ALERTS = "familia_segura_alerts"
+private const val CHANNEL_SOS = "familia_segura_sos"
+
+private fun ensureNotificationChannels(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val normal = NotificationChannel(
+            CHANNEL_ALERTS,
+            "Avisos del círculo",
+            NotificationManager.IMPORTANCE_HIGH,
+        )
+        val sos = NotificationChannel(
+            CHANNEL_SOS,
+            "Alertas críticas SOS / ETA",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            enableVibration(true)
+        }
+        manager.createNotificationChannel(normal)
+        manager.createNotificationChannel(sos)
+    }
+}
+
+actual fun initializePushNotifications() {
+    val context = AndroidPlatformHolder.appContext
+    ensureNotificationChannels(context)
+    runCatching {
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            if (!token.isNullOrBlank()) {
+                NotificationBridge.updateFcmToken(token)
+            }
+        }
+    }
+}
+
+actual fun showLocalStatusBarNotification(
+    title: String,
+    body: String,
+    isCritical: Boolean,
+) {
+    val context = AndroidPlatformHolder.appContext
+    ensureNotificationChannels(context)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return
+    }
+    val channelId = if (isCritical) CHANNEL_SOS else CHANNEL_ALERTS
+    val openIntent = Intent(context, MainActivity::class.java).apply {
+        putExtra("open_notifications", true)
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        (System.currentTimeMillis() and 0x7FFF).toInt(),
+        openIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(
+            if (isCritical) android.R.drawable.ic_dialog_alert else android.R.drawable.ic_dialog_info,
+        )
+        .setContentTitle(title)
+        .setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setPriority(if (isCritical) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setContentIntent(pendingIntent)
+        .build()
+
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val id = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+    manager.notify(id, notification)
 }
 
 actual fun pickDeviceContact(onResult: (PickedContact?) -> Unit) {

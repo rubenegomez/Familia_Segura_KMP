@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlinxSerialization)
     alias(libs.plugins.sqldelight)
+    alias(libs.plugins.googleServices)
 }
 
 kotlin {
@@ -58,6 +59,7 @@ kotlin {
             implementation(libs.sqldelight.android.driver)
             implementation(libs.play.services.location)
             implementation(libs.maplibre.android)
+            implementation(libs.firebase.messaging)
         }
 
         iosMain.dependencies {

@@ -212,3 +212,21 @@ data class AlertEventDto(
     @SerialName("battery_pct") val batteryPct: Int? = null,
     @SerialName("created_at") val createdAt: String,
 )
+
+@Serializable
+data class CircleAlertDto(
+    val id: String,
+    @SerialName("circle_id") val circleId: String,
+    @SerialName("trip_id") val tripId: String? = null,
+    @SerialName("triggered_by_member_id") val triggeredByMemberId: String,
+    @SerialName("sender_name") val senderName: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    @SerialName("map_url") val mapUrl: String? = null,
+    @SerialName("battery_pct") val batteryPct: Int? = null,
+    @SerialName("is_critical") val isCritical: Boolean = false,
+    @SerialName("created_at") val createdAt: String,
+)

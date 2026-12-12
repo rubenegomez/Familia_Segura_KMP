@@ -43,6 +43,53 @@ object SosLaunchBridge {
     }
 }
 
+data class IncomingPushNotice(
+    val title: String,
+    val body: String,
+    val eventType: String,
+    val isCritical: Boolean,
+    val alertId: String? = null,
+    val mapUrl: String? = null,
+)
+
+object NotificationBridge {
+    private val _fcmToken = MutableStateFlow<String?>(null)
+    val fcmToken: StateFlow<String?> = _fcmToken.asStateFlow()
+
+    private val _incomingPushes = MutableSharedFlow<IncomingPushNotice>(extraBufferCapacity = 16)
+    val incomingPushes: SharedFlow<IncomingPushNotice> = _incomingPushes.asSharedFlow()
+
+    private val _openNotifications = MutableStateFlow(false)
+    val openNotifications: StateFlow<Boolean> = _openNotifications.asStateFlow()
+
+    fun updateFcmToken(token: String) {
+        val clean = token.trim()
+        if (clean.isNotEmpty()) {
+            _fcmToken.value = clean
+        }
+    }
+
+    fun emitIncomingPush(notice: IncomingPushNotice) {
+        _incomingPushes.tryEmit(notice)
+    }
+
+    fun requestOpenNotifications() {
+        _openNotifications.value = true
+    }
+
+    fun consumeOpenNotifications() {
+        _openNotifications.value = false
+    }
+}
+
+expect fun initializePushNotifications()
+
+expect fun showLocalStatusBarNotification(
+    title: String,
+    body: String,
+    isCritical: Boolean = false,
+)
+
 expect fun createDatabaseDriver(): SqlDriver
 
 expect fun createHttpClientEngine(): HttpClientEngine
