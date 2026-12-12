@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Place
@@ -49,11 +50,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.SafetyRepository
 import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.trip.SafetyState
 import com.familiasegura.platform.SosLaunchBridge
+import com.familiasegura.ui.components.AdBannerSlot
 import com.familiasegura.ui.components.BrandShieldLogo
+import com.familiasegura.ui.screens.AboutScreen
 import com.familiasegura.ui.screens.CircleScreen
 import com.familiasegura.ui.screens.HomeTripScreen
 import com.familiasegura.ui.screens.OnboardingScreen
@@ -78,6 +82,7 @@ fun App() {
     val state by repository.uiState.collectAsState()
     val widgetSosTrigger by SosLaunchBridge.trigger.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
+    var showAbout by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
@@ -132,7 +137,7 @@ fun App() {
                     ) {
                         BrandShieldLogo(size = 96.dp, inverted = true)
                         Text(
-                            "Familia Segura",
+                            AppBuildConfig.APP_DISPLAY_NAME,
                             style = MaterialTheme.typography.headlineMedium,
                             color = Color.White,
                         )
@@ -172,10 +177,18 @@ fun App() {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 BrandShieldLogo(size = 28.dp, inverted = true)
-                                Text(state.session?.circleName ?: "Familia Segura")
+                                Text(state.session?.circleName ?: AppBuildConfig.APP_DISPLAY_NAME)
                             }
                         },
                         actions = {
+                            IconButton(
+                                onClick = { showAbout = !showAbout },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Acerca de",
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     repository.updatePreferences(
@@ -198,26 +211,38 @@ fun App() {
                 bottomBar = {
                     NavigationBar {
                         NavigationBarItem(
-                            selected = selectedTab == MainTab.HOME,
-                            onClick = { selectedTab = MainTab.HOME },
+                            selected = !showAbout && selectedTab == MainTab.HOME,
+                            onClick = {
+                                showAbout = false
+                                selectedTab = MainTab.HOME
+                            },
                             icon = { Icon(Icons.Default.Home, contentDescription = null) },
                             label = { Text(MainTab.HOME.label) },
                         )
                         NavigationBarItem(
-                            selected = selectedTab == MainTab.PLACES,
-                            onClick = { selectedTab = MainTab.PLACES },
+                            selected = !showAbout && selectedTab == MainTab.PLACES,
+                            onClick = {
+                                showAbout = false
+                                selectedTab = MainTab.PLACES
+                            },
                             icon = { Icon(Icons.Default.Place, contentDescription = null) },
                             label = { Text(MainTab.PLACES.label) },
                         )
                         NavigationBarItem(
-                            selected = selectedTab == MainTab.CIRCLE,
-                            onClick = { selectedTab = MainTab.CIRCLE },
+                            selected = !showAbout && selectedTab == MainTab.CIRCLE,
+                            onClick = {
+                                showAbout = false
+                                selectedTab = MainTab.CIRCLE
+                            },
                             icon = { Icon(Icons.Default.Group, contentDescription = null) },
                             label = { Text(MainTab.CIRCLE.label) },
                         )
                         NavigationBarItem(
-                            selected = selectedTab == MainTab.SETTINGS,
-                            onClick = { selectedTab = MainTab.SETTINGS },
+                            selected = !showAbout && selectedTab == MainTab.SETTINGS,
+                            onClick = {
+                                showAbout = false
+                                selectedTab = MainTab.SETTINGS
+                            },
                             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                             label = { Text(MainTab.SETTINGS.label) },
                         )
@@ -261,57 +286,70 @@ fun App() {
                         }
                     }
 
-                    when (selectedTab) {
-                        MainTab.HOME -> HomeTripScreen(
-                            state = state,
-                            onStartTrip = { originId, dest, eta, recipients ->
-                                repository.startTrip(originId, dest, eta, recipients)
-                            },
-                            onMarkArrived = { repository.markArrivedManually() },
-                            onCancelTrip = { repository.cancelTrip() },
-                            onShareTripWhatsApp = { repository.shareCurrentTripOnWhatsApp() },
-                            onGoToPlaces = { selectedTab = MainTab.PLACES },
+                    if (showAbout) {
+                        AboutScreen(
+                            onBack = { showAbout = false },
                             modifier = Modifier.weight(1f),
                         )
+                    } else {
+                        when (selectedTab) {
+                            MainTab.HOME -> HomeTripScreen(
+                                state = state,
+                                onStartTrip = { originId, dest, eta, recipients ->
+                                    repository.startTrip(originId, dest, eta, recipients)
+                                },
+                                onMarkArrived = { repository.markArrivedManually() },
+                                onCancelTrip = { repository.cancelTrip() },
+                                onShareTripWhatsApp = { repository.shareCurrentTripOnWhatsApp() },
+                                onGoToPlaces = { selectedTab = MainTab.PLACES },
+                                modifier = Modifier.weight(1f),
+                            )
 
-                        MainTab.PLACES -> PlacesScreen(
-                            state = state,
-                            onCreatePlace = { name, cat, pt, radius ->
-                                repository.createPlace(name, cat, pt, radius)
-                            },
-                            onDeletePlace = { repository.deletePlace(it) },
-                            modifier = Modifier.weight(1f),
-                        )
+                            MainTab.PLACES -> PlacesScreen(
+                                state = state,
+                                onCreatePlace = { name, cat, pt, radius ->
+                                    repository.createPlace(name, cat, pt, radius)
+                                },
+                                onDeletePlace = { repository.deletePlace(it) },
+                                modifier = Modifier.weight(1f),
+                            )
 
-                        MainTab.CIRCLE -> CircleScreen(
-                            state = state,
-                            onRotateCode = { repository.rotateInviteCode() },
-                            onCreateExternalContact = { name, channel ->
-                                repository.createExternalContact(name, channel)
-                            },
-                            onShareWhatsApp = { phoneDigits, msg ->
-                                repository.shareTextToPhoneOnWhatsApp(phoneDigits, msg)
-                            },
-                            onRefreshCircle = { repository.refreshCircle() },
-                            modifier = Modifier.weight(1f),
-                        )
+                            MainTab.CIRCLE -> CircleScreen(
+                                state = state,
+                                onRotateCode = { repository.rotateInviteCode() },
+                                onCreateExternalContact = { name, channel ->
+                                    repository.createExternalContact(name, channel)
+                                },
+                                onRemoveMember = { memberId ->
+                                    repository.removeCircleMember(memberId)
+                                },
+                                onShareWhatsApp = { phoneDigits, msg ->
+                                    repository.shareTextToPhoneOnWhatsApp(phoneDigits, msg)
+                                },
+                                onRefreshCircle = { repository.refreshCircle() },
+                                modifier = Modifier.weight(1f),
+                            )
 
-                        MainTab.SETTINGS -> SettingsScreen(
-                            state = state,
-                            onPreferencesChanged = { repository.updatePreferences(it) },
-                            onAddEmergencyContact = { name, phone ->
-                                repository.addEmergencyContact(name, phone)
-                            },
-                            onRemoveEmergencyContact = { phoneDigits ->
-                                repository.removeEmergencyContact(phoneDigits)
-                            },
-                            onSaveServerUrl = { repository.updateServerUrl(it) },
-                            onTestHealth = { repository.testHealth() },
-                            onFlushOutbox = { repository.flushOutboxNow() },
-                            onLogout = { repository.logout() },
-                            modifier = Modifier.weight(1f),
-                        )
+                            MainTab.SETTINGS -> SettingsScreen(
+                                state = state,
+                                onPreferencesChanged = { repository.updatePreferences(it) },
+                                onAddEmergencyContact = { name, phone ->
+                                    repository.addEmergencyContact(name, phone)
+                                },
+                                onRemoveEmergencyContact = { phoneDigits ->
+                                    repository.removeEmergencyContact(phoneDigits)
+                                },
+                                onSaveServerUrl = { repository.updateServerUrl(it) },
+                                onTestHealth = { repository.testHealth() },
+                                onFlushOutbox = { repository.flushOutboxNow() },
+                                onOpenAbout = { showAbout = true },
+                                onLogout = { repository.logout() },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
+
+                    AdBannerSlot()
                 }
             }
         }

@@ -487,3 +487,85 @@ def test_telegram_webhook_link_and_sos_ack(harness: ApiHarness) -> None:
     ack_fcm = [d for d in harness.fcm.deliveries if d[2].event_type == "SOS_ACK"]
     assert len(ack_fcm) == 1
     assert "Hermano TG" in ack_fcm[0][2].body
+
+
+def test_delete_circle_member_permissions_and_cleanup(harness: ApiHarness) -> None:
+    c = harness.client
+    admin_a = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Casa A", "display_name": "AdminA"},
+    ).json()
+    member_a = c.post(
+        "/api/familia/circles/join",
+        json={"invite_code": admin_a["invite_code"], "display_name": "MiembroA"},
+    ).json()
+    ext_a = c.post(
+        "/api/familia/circles/contacts/external",
+        headers=_auth_header(admin_a["auth_token"]),
+        json={"display_name": "AbuelaWeb", "channel_type": "WEB_PUSH"},
+    ).json()
+
+    admin_b = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Casa B", "display_name": "AdminB"},
+    ).json()
+
+    # Miembro común no puede borrar -> 403
+    assert (
+        c.delete(
+            f"/api/familia/circles/members/{ext_a['member_id']}",
+            headers=_auth_header(member_a["auth_token"]),
+        ).status_code
+        == 403
+    )
+
+    # Admin no puede borrarse a sí mismo -> 400
+    assert (
+        c.delete(
+            f"/api/familia/circles/members/{admin_a['member_id']}",
+            headers=_auth_header(admin_a["auth_token"]),
+        ).status_code
+        == 400
+    )
+
+    # IDOR desde otro círculo -> 404
+    assert (
+        c.delete(
+            f"/api/familia/circles/members/{member_a['member_id']}",
+            headers=_auth_header(admin_b["auth_token"]),
+        ).status_code
+        == 404
+    )
+
+    # Miembro inicia un viaje y lo marca como llegado (genera Trip/TripRecipient/AlertEvent)
+    r_trip = c.post(
+        "/api/familia/trips",
+        headers=_auth_header(member_a["auth_token"]),
+        json={
+            "dest_lat": -34.6,
+            "dest_lng": -58.38,
+            "dest_label": "Casa",
+            "eta_minutes": 15,
+            "recipient_member_ids": [ext_a["member_id"]],
+        },
+    )
+    assert r_trip.status_code == 201
+
+    # Admin elimina al contacto externo y al miembro -> 204
+    assert (
+        c.delete(
+            f"/api/familia/circles/members/{ext_a['member_id']}",
+            headers=_auth_header(admin_a["auth_token"]),
+        ).status_code
+        == 204
+    )
+    assert (
+        c.delete(
+            f"/api/familia/circles/members/{member_a['member_id']}",
+            headers=_auth_header(admin_a["auth_token"]),
+        ).status_code
+        == 204
+    )
+
+    circle_me = c.get("/api/familia/circles/me", headers=_auth_header(admin_a["auth_token"])).json()
+    assert [m["id"] for m in circle_me["members"]] == [admin_a["member_id"]]

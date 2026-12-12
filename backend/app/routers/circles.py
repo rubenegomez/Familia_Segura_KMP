@@ -1,13 +1,13 @@
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings, get_settings
 from app.db import get_db
-from app.models import Circle, Member, MemberChannel
+from app.models import AlertEvent, Circle, Member, MemberChannel, Place, Trip, TripRecipient
 from app.schemas import (
     AuthSessionResponse,
     ChannelOut,
@@ -342,3 +342,51 @@ def update_my_device(
             for ch in channels
         ],
     )
+
+
+@router.delete("/circles/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_circle_member(
+    member_id: str,
+    current_member: Member = Depends(get_current_member),
+    db: Session = Depends(get_db),
+) -> Response:
+    if current_member.role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el administrador puede eliminar miembros del círculo",
+        )
+    if member_id == current_member.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No podés eliminarte a vos mismo desde aquí",
+        )
+
+    target = db.scalar(
+        select(Member).where(
+            Member.id == member_id,
+            Member.circle_id == current_member.circle_id,
+        )
+    )
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Miembro no encontrado en este círculo",
+        )
+
+    member_trip_ids = list(db.scalars(select(Trip.id).where(Trip.member_id == target.id)))
+    if member_trip_ids:
+        db.execute(
+            update(AlertEvent)
+            .where(AlertEvent.trip_id.in_(member_trip_ids))
+            .values(trip_id=None)
+        )
+        db.execute(delete(TripRecipient).where(TripRecipient.trip_id.in_(member_trip_ids)))
+        db.execute(delete(Trip).where(Trip.id.in_(member_trip_ids)))
+
+    db.execute(delete(TripRecipient).where(TripRecipient.member_id == target.id))
+    db.execute(delete(AlertEvent).where(AlertEvent.triggered_by_member_id == target.id))
+    db.execute(update(Place).where(Place.owner_member_id == target.id).values(owner_member_id=None))
+
+    db.delete(target)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -418,6 +418,22 @@ class SafetyRepository(
         }
     }
 
+    fun removeCircleMember(memberId: String) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching { api.deleteCircleMember(memberId) }
+                .onSuccess {
+                    syncAllInternal()
+                    _uiState.update {
+                        it.copy(isLoading = false, infoMessage = "Miembro eliminado del círculo")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+                }
+        }
+    }
+
     fun createExternalContact(displayName: String, channelType: String) {
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }

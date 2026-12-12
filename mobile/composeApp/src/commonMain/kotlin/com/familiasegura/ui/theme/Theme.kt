@@ -65,6 +65,21 @@ fun familiaTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors
     cursorColor = EmeraldPrimary,
 )
 
+@Composable
+fun familiaOnboardingTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.White.copy(alpha = 0.14f),
+    unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White,
+    focusedLabelColor = Color.White,
+    unfocusedLabelColor = Color.White.copy(alpha = 0.95f),
+    focusedPlaceholderColor = Color.White.copy(alpha = 0.80f),
+    unfocusedPlaceholderColor = Color.White.copy(alpha = 0.80f),
+    focusedBorderColor = Color.White,
+    unfocusedBorderColor = Color.White.copy(alpha = 0.75f),
+    cursorColor = Color.White,
+)
+
 private val FamiliaShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),

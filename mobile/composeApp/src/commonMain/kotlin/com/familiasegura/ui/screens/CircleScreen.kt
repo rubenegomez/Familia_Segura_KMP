@@ -15,6 +15,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,16 +26,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.familiasegura.data.remote.MemberDto
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.platform.pickDeviceContact
 import com.familiasegura.ui.theme.LocalAccessibleMode
@@ -45,6 +50,7 @@ fun CircleScreen(
     state: AppUiState,
     onRotateCode: () -> Unit,
     onCreateExternalContact: (displayName: String, channelType: String) -> Unit,
+    onRemoveMember: (memberId: String) -> Unit,
     onShareWhatsApp: (phoneDigits: String?, message: String) -> Unit,
     onRefreshCircle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -58,6 +64,31 @@ fun CircleScreen(
     var selectedContactPhone by remember { mutableStateOf<String?>(null) }
     var selectedChannel by remember { mutableStateOf("WEB_PUSH") }
     var copiedFeedback by remember { mutableStateOf<String?>(null) }
+    var memberPendingDelete by remember { mutableStateOf<MemberDto?>(null) }
+
+    if (memberPendingDelete != null) {
+        val target = memberPendingDelete!!
+        AlertDialog(
+            onDismissRequest = { memberPendingDelete = null },
+            title = { Text("Quitar del círculo") },
+            text = { Text("¿Seguro que querés eliminar a ${target.displayName} de este círculo familiar?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        memberPendingDelete = null
+                        onRemoveMember(target.id)
+                    },
+                ) {
+                    Text("Quitar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { memberPendingDelete = null }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
 
     Column(
         modifier = modifier
@@ -340,7 +371,36 @@ fun CircleScreen(
                             "${ch.channelType} ($stateLabel)"
                         }
                     }
-                    Text("• ${m.displayName} [${m.role}] — $channelsDesc")
+                    val canRemove = state.session?.role == "ADMIN" && m.id != state.session.memberId
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${m.displayName} [${m.role}]", style = MaterialTheme.typography.titleMedium)
+                                Text(channelsDesc, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (canRemove) {
+                                TextButton(
+                                    onClick = { memberPendingDelete = m },
+                                    enabled = !state.isLoading,
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Quitar miembro",
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Quitar", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

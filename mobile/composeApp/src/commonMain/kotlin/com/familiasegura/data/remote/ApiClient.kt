@@ -103,6 +103,10 @@ class ApiClient(
     suspend fun createExternalContact(dto: CreateExternalContactDto): ExternalContactLinkDto =
         parseOrThrow(httpClient.post { url(endpoint("circles/contacts/external")); setBody(dto) })
 
+    suspend fun deleteCircleMember(memberId: String) {
+        ensureSuccess(httpClient.delete { url(endpoint("circles/members/$memberId")) })
+    }
+
     suspend fun updateMyDevice(dto: UpdateDeviceDto): MemberDto =
         parseOrThrow(httpClient.patch { url(endpoint("members/me/device")); setBody(dto) })
 

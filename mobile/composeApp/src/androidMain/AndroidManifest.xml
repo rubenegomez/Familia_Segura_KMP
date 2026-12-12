@@ -31,7 +31,7 @@
         <receiver
             android:name=".SosAppWidgetProvider"
             android:exported="true"
-            android:label="SOS Familia Segura">
+            android:label="SOS Familia Segura Beta">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

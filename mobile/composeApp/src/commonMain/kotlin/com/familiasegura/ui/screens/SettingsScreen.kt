@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.AppPreferences
 import com.familiasegura.platform.pickDeviceContact
@@ -49,6 +52,7 @@ fun SettingsScreen(
     onSaveServerUrl: (String) -> Unit,
     onTestHealth: () -> Unit,
     onFlushOutbox: () -> Unit,
+    onOpenAbout: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -116,8 +120,14 @@ fun SettingsScreen(
                                     Text(contact.name, style = MaterialTheme.typography.titleMedium)
                                     Text(contact.phone, style = MaterialTheme.typography.bodyMedium)
                                 }
-                                IconButton(onClick = { onRemoveEmergencyContact(contact.phoneDigits()) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Eliminar contacto")
+                                TextButton(onClick = { onRemoveEmergencyContact(contact.phoneDigits()) }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Eliminar contacto",
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Quitar", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -234,6 +244,28 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                 ) {
                     Text("Sincronizar cola offline ahora")
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Acerca de ${AppBuildConfig.APP_DISPLAY_NAME}", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Créditos, versión ${AppBuildConfig.VERSION_NAME}, privacidad y licencias",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onOpenAbout,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Ver Acerca de y créditos")
                 }
             }
         }

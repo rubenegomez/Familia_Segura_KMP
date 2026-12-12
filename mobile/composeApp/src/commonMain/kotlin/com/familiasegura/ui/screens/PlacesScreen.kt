@@ -252,18 +252,27 @@ fun PlacesScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Text("Categoría", style = MaterialTheme.typography.titleMedium)
+        Text("Categoría (toca para completar el nombre)", style = MaterialTheme.typography.titleMedium)
+        val categoryPresets = listOf(
+            PlaceCategory.HOME to "Casa",
+            PlaceCategory.WORK to "Trabajo",
+            PlaceCategory.RELATIVE to "Pariente",
+            PlaceCategory.FRIEND to "Amigo",
+            PlaceCategory.OTHER to "Otro",
+        )
+        val autoLabels = setOf("Casa", "Trabajo", "Pariente", "Amigo")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                PlaceCategory.HOME to "Casa",
-                PlaceCategory.WORK to "Trabajo",
-                PlaceCategory.RELATIVE to "Pariente",
-                PlaceCategory.FRIEND to "Amigo",
-                PlaceCategory.OTHER to "Otro",
-            ).forEach { (cat, label) ->
+            categoryPresets.forEach { (cat, label) ->
                 FilterChip(
                     selected = category == cat,
-                    onClick = { category = cat },
+                    onClick = {
+                        category = cat
+                        if (cat == PlaceCategory.OTHER) {
+                            if (name.trim() in autoLabels) name = ""
+                        } else if (name.isBlank() || name.trim() in autoLabels) {
+                            name = label
+                        }
+                    },
                     label = { Text(label) },
                 )
             }

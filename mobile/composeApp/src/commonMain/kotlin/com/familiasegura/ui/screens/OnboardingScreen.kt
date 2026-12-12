@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,12 +44,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.theme.EmeraldDark
 import com.familiasegura.ui.theme.EmeraldLight
 import com.familiasegura.ui.theme.EmeraldPrimary
 import com.familiasegura.ui.theme.LocalAccessibleMode
+import com.familiasegura.ui.theme.familiaOnboardingTextFieldColors
 import com.familiasegura.ui.theme.familiaTextFieldColors
 
 @Composable
@@ -83,7 +86,7 @@ fun OnboardingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(EmeraldPrimary)
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
@@ -93,41 +96,53 @@ fun OnboardingScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            BrandShieldLogo(size = 44.dp)
+            BrandShieldLogo(size = 44.dp, inverted = true)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Familia Segura",
+                    AppBuildConfig.APP_DISPLAY_NAME,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = Color.White,
                 )
                 Text(
                     "Sin contraseñas",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFFD4F2E7),
                 )
             }
             TextButton(onClick = { showWelcome = true }) {
-                Text("Volver")
+                Text("Volver", color = Color.White)
             }
         }
 
         val chipColors = FilterChipDefaults.filterChipColors(
-            containerColor = Color.White,
-            labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = EmeraldDark.copy(alpha = 0.45f),
+            labelColor = Color.White,
+            selectedContainerColor = Color.White,
+            selectedLabelColor = EmeraldDark,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = createMode,
                 onClick = { createMode = true },
                 colors = chipColors,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = createMode,
+                    borderColor = Color.White.copy(alpha = 0.75f),
+                    selectedBorderColor = Color.White,
+                ),
                 label = { Text("Crear círculo") },
             )
             FilterChip(
                 selected = !createMode,
                 onClick = { createMode = false },
                 colors = chipColors,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = !createMode,
+                    borderColor = Color.White.copy(alpha = 0.75f),
+                    selectedBorderColor = Color.White,
+                ),
                 label = { Text("Unirme con código") },
             )
         }
@@ -142,6 +157,7 @@ fun OnboardingScreen(
             }
         }
 
+        val onboardingFieldColors = familiaOnboardingTextFieldColors()
         val fieldColors = familiaTextFieldColors()
         if (createMode) {
             OutlinedTextField(
@@ -149,7 +165,7 @@ fun OnboardingScreen(
                 onValueChange = { circleName = it },
                 label = { Text("Nombre de la familia / círculo") },
                 placeholder = { Text("Ej: Familia Gómez") },
-                colors = fieldColors,
+                colors = onboardingFieldColors,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -159,7 +175,7 @@ fun OnboardingScreen(
                 onValueChange = { inviteCode = it.uppercase().take(6) },
                 label = { Text("Código de invitación (6 caracteres)") },
                 placeholder = { Text("Ej: A7K9M2") },
-                colors = fieldColors,
+                colors = onboardingFieldColors,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -170,7 +186,7 @@ fun OnboardingScreen(
             onValueChange = { displayName = it },
             label = { Text("Tu nombre") },
             placeholder = { Text("Ej: Rubén") },
-            colors = fieldColors,
+            colors = onboardingFieldColors,
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -184,19 +200,28 @@ fun OnboardingScreen(
                 }
             },
             shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.White,
+                contentColor = EmeraldDark,
+                disabledContainerColor = Color.White.copy(alpha = 0.28f),
+                disabledContentColor = Color.White.copy(alpha = 0.75f),
+            ),
             enabled = !state.isLoading && displayName.isNotBlank() &&
                 (if (createMode) circleName.isNotBlank() else inviteCode.trim().length == 6),
             modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
         ) {
             if (state.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.padding(4.dp), color = Color.White)
+                CircularProgressIndicator(modifier = Modifier.padding(4.dp), color = EmeraldDark)
             } else {
                 Text(if (createMode) "Crear Círculo Familiar" else "Unirme al Círculo")
             }
         }
 
         TextButton(onClick = { showServerConfig = !showServerConfig }) {
-            Text(if (showServerConfig) "Ocultar configuración de servidor" else "Servidor (avanzado)")
+            Text(
+                if (showServerConfig) "Ocultar configuración de servidor" else "Servidor (avanzado)",
+                color = Color(0xFFD4F2E7),
+            )
         }
 
         if (showServerConfig) {
@@ -245,7 +270,7 @@ private fun WelcomeStage(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(EmeraldPrimary)
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState()),
     ) {
@@ -266,7 +291,7 @@ private fun WelcomeStage(
             ) {
                 BrandShieldLogo(size = 96.dp, inverted = true)
                 Text(
-                    "Familia Segura",
+                    AppBuildConfig.APP_DISPLAY_NAME,
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                 )
@@ -302,6 +327,10 @@ private fun WelcomeStage(
             Button(
                 onClick = onStart,
                 shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = EmeraldDark,
+                ),
                 modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
             ) {
                 Text("Empezar")
