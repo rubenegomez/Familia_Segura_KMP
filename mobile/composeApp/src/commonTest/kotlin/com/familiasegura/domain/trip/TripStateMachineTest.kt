@@ -94,4 +94,28 @@ class TripStateMachineTest {
         assertEquals(dest, activeSos.lastSample)
         assertEquals(65, activeSos.lastBatteryPct)
     }
+
+    @Test
+    fun arrivalInsideGeofenceWorksEvenAfterEtaOverdue() {
+        val sm = TripStateMachine(DwellEvaluator(dwellSeconds = 150L))
+        val trip = ActiveTripState(
+            id = "t-over",
+            destLabel = "Trabajo",
+            destination = dest,
+            radiusMeters = 150,
+            etaMinutes = 15,
+            startedAtEpochSec = 1000L,
+            etaAtEpochSec = 1900L,
+        )
+        sm.dispatch(SafetyEvent.StartTrip(trip))
+        sm.dispatch(SafetyEvent.EtaTick(nowEpochSec = 1901L))
+        assertIs<SafetyState.TripOverdue>(sm.state)
+
+        sm.dispatch(SafetyEvent.LocationSample(dest, batteryPct = 70, nowEpochSec = 2000L))
+        assertIs<SafetyState.TripOverdue>(sm.state)
+
+        sm.dispatch(SafetyEvent.LocationSample(dest, batteryPct = 69, nowEpochSec = 2150L))
+        val arrived = assertIs<SafetyState.TripArrived>(sm.state)
+        assertEquals("t-over", arrived.tripId)
+    }
 }

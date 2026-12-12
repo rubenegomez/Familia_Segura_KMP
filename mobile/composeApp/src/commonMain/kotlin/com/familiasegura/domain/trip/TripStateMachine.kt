@@ -117,10 +117,27 @@ class TripStateMachine(
                     }
                 }
 
-                is SafetyState.TripOverdue -> current.copy(
-                    lastSample = event.point,
-                    lastBatteryPct = event.batteryPct,
-                )
+                is SafetyState.TripOverdue -> {
+                    val dwell = dwellEvaluator.evaluate(
+                        current = event.point,
+                        destination = current.trip.destination,
+                        radiusMeters = current.trip.radiusMeters,
+                        nowEpochSec = event.nowEpochSec,
+                    )
+                    if (dwell.confirmedArrived) {
+                        dwellEvaluator.reset()
+                        SafetyState.TripArrived(
+                            tripId = current.trip.id,
+                            destLabel = current.trip.destLabel,
+                            arrivedAtEpochSec = event.nowEpochSec,
+                        )
+                    } else {
+                        current.copy(
+                            lastSample = event.point,
+                            lastBatteryPct = event.batteryPct,
+                        )
+                    }
+                }
 
                 is SafetyState.SosCountdown -> current.copy(
                     lastSample = event.point,

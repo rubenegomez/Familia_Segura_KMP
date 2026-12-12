@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.remote.MemberDto
 import com.familiasegura.data.repo.AppUiState
+import com.familiasegura.domain.model.extractInviteCode
 import com.familiasegura.platform.pickDeviceContact
 import com.familiasegura.ui.theme.LocalAccessibleMode
 import com.familiasegura.ui.theme.familiaTextFieldColors
@@ -58,6 +60,8 @@ fun CircleScreen(
     onLeaveLocalCircle: (circleId: String) -> Unit,
     onShareWhatsApp: (phoneDigits: String?, message: String) -> Unit,
     onRefreshCircle: () -> Unit,
+    pendingJoinCode: String? = null,
+    onConsumePendingJoinCode: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val accessible = LocalAccessibleMode.current
@@ -72,6 +76,17 @@ fun CircleScreen(
     var memberPendingDelete by remember { mutableStateOf<MemberDto?>(null) }
     var circlePendingLeave by remember { mutableStateOf<com.familiasegura.domain.model.SavedCircleAccount?>(null) }
     var showAddCircleDialog by remember { mutableStateOf(false) }
+    var dialogInitialModeCreate by remember { mutableStateOf(true) }
+    var dialogInitialInviteCode by remember { mutableStateOf("") }
+
+    LaunchedEffect(pendingJoinCode) {
+        if (!pendingJoinCode.isNullOrBlank()) {
+            dialogInitialModeCreate = false
+            dialogInitialInviteCode = extractInviteCode(pendingJoinCode)
+            showAddCircleDialog = true
+            onConsumePendingJoinCode()
+        }
+    }
 
     if (circlePendingLeave != null) {
         val targetCircle = circlePendingLeave!!
@@ -98,9 +113,9 @@ fun CircleScreen(
     }
 
     if (showAddCircleDialog) {
-        var createNewMode by remember { mutableStateOf(true) }
+        var createNewMode by remember { mutableStateOf(dialogInitialModeCreate) }
         var newCircleName by remember { mutableStateOf("") }
-        var newInviteCode by remember { mutableStateOf("") }
+        var newInviteCode by remember { mutableStateOf(dialogInitialInviteCode) }
         var newDisplayName by remember { mutableStateOf(state.session?.displayName.orEmpty()) }
 
         AlertDialog(
@@ -133,13 +148,23 @@ fun CircleScreen(
                     } else {
                         OutlinedTextField(
                             value = newInviteCode,
-                            onValueChange = { newInviteCode = it.uppercase().take(6) },
+                            onValueChange = { newInviteCode = extractInviteCode(it) },
                             label = { Text("Código de invitación (6 caracteres)") },
-                            placeholder = { Text("Ej: A7K9M2") },
+                            placeholder = { Text("Ej: A7K9M2 (o pegá el mensaje completo)") },
                             colors = familiaTextFieldColors(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        TextButton(
+                            onClick = {
+                                val clip = clipboard.getText()?.text.orEmpty()
+                                if (clip.isNotBlank()) {
+                                    newInviteCode = extractInviteCode(clip)
+                                }
+                            },
+                        ) {
+                            Text("Pegar código")
+                        }
                     }
                     OutlinedTextField(
                         value = newDisplayName,
@@ -256,7 +281,11 @@ fun CircleScreen(
                     }
                 }
                 OutlinedButton(
-                    onClick = { showAddCircleDialog = true },
+                    onClick = {
+                        dialogInitialModeCreate = true
+                        dialogInitialInviteCode = ""
+                        showAddCircleDialog = true
+                    },
                     modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
@@ -290,7 +319,9 @@ fun CircleScreen(
                     style = MaterialTheme.typography.titleLarge,
                 )
                 val code = circle?.inviteCode ?: "------"
-                Text("Código de invitación: $code", style = MaterialTheme.typography.headlineMedium)
+                SelectionContainer {
+                    Text("Código de invitación: $code", style = MaterialTheme.typography.headlineMedium)
+                }
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -308,9 +339,10 @@ fun CircleScreen(
                     OutlinedButton(
                         onClick = {
                             val sender = state.session?.displayName ?: "Tu familiar"
+                            val cName = circle?.name ?: "Familia"
                             onShareWhatsApp(
                                 null,
-                                "Hola, soy $sender. Unite a nuestro círculo '${circle?.name ?: "Familia"}' en Familia Segura con el código: $code",
+                                "Hola, soy $sender. Unite a nuestro círculo '$cName' en Familia Segura.\n\nCódigo:\n`$code`\n\nO tocá este enlace:\nhttps://ellocodelpedal.duckdns.org/familia/unirse/$code",
                             )
                         },
                         enabled = code != "------",
@@ -322,10 +354,11 @@ fun CircleScreen(
                             pickDeviceContact { picked ->
                                 if (picked != null) {
                                     val sender = state.session?.displayName ?: "Tu familiar"
+                                    val cName = circle?.name ?: "Familia"
                                     val digits = picked.phone.filter { it.isDigit() }.takeIf { it.length >= 8 }
                                     onShareWhatsApp(
                                         digits,
-                                        "Hola ${picked.name}, soy $sender. Unite a nuestro círculo '${circle?.name ?: "Familia"}' en Familia Segura con el código: $code",
+                                        "Hola ${picked.name}, soy $sender. Unite a nuestro círculo '$cName' en Familia Segura.\n\nCódigo:\n`$code`\n\nO tocá este enlace:\nhttps://ellocodelpedal.duckdns.org/familia/unirse/$code",
                                     )
                                 }
                             }

@@ -164,3 +164,50 @@ def subscribe_webpush(
     channel.enabled = True
     db.commit()
     return {"status": "subscribed", "member_id": channel.member_id}
+
+
+@router.get("/familia/unirse/{code}", response_class=HTMLResponse)
+def render_invite_join_page(code: str) -> HTMLResponse:
+    clean_code = "".join(ch for ch in code.upper() if ch.isalnum())[:6]
+    safe_code = html.escape(clean_code or "------")
+    deep_link = f"familiasegura://join/{safe_code}"
+    page = f"""<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Unirme al círculo · Familia Segura</title>
+  <style>
+    body {{ font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #0f6e56; color: #ffffff; }}
+    .card {{ max-width: 440px; margin: 24px auto; background: #ffffff; color: #13201c; border-radius: 16px; padding: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.2); text-align: center; }}
+    .code {{ font-size: 32px; font-weight: 800; letter-spacing: 6px; padding: 14px; background: #eaf0ed; border-radius: 12px; margin: 16px 0; user-select: all; }}
+    .btn {{ display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 12px; padding: 14px 18px; font-size: 16px; font-weight: 600; cursor: pointer; text-decoration: none; margin-top: 10px; }}
+    .primary {{ background: #0f6e56; color: #ffffff; }}
+    .secondary {{ background: #d4f2e7; color: #063b2d; }}
+    .status {{ margin-top: 10px; font-size: 14px; color: #0b5340; min-height: 20px; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Familia Segura</h2>
+    <p>Tocá para abrir la app o copiar el código de invitación del círculo:</p>
+    <div id="codeBox" class="code">{safe_code}</div>
+    <a class="btn primary" href="{deep_link}">Abrir Familia Segura</a>
+    <button id="copyBtn" class="btn secondary" type="button">Copiar código</button>
+    <p id="status" class="status"></p>
+  </div>
+  <script>
+    const code = {json.dumps(clean_code)};
+    document.getElementById('copyBtn').addEventListener('click', async () => {{
+      try {{
+        await navigator.clipboard.writeText(code);
+        document.getElementById('status').textContent = 'Código ' + code + ' copiado.';
+      }} catch (e) {{
+        document.getElementById('status').textContent = 'Mantené presionado el código arriba para copiarlo.';
+      }}
+    }});
+  </script>
+</body>
+</html>"""
+    return HTMLResponse(content=page, status_code=status.HTTP_200_OK)

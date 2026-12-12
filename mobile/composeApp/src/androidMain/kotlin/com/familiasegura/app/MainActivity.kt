@@ -11,7 +11,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.familiasegura.domain.model.extractInviteCode
 import com.familiasegura.platform.AndroidPlatformHolder
+import com.familiasegura.platform.InviteDeepLinkBridge
 import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.PickedContact
 import com.familiasegura.platform.SosLaunchBridge
@@ -115,6 +117,13 @@ class MainActivity : ComponentActivity() {
             intent?.hasExtra("event_type") == true
         ) {
             NotificationBridge.requestOpenNotifications()
+        }
+        val dataUri = intent?.data?.toString()
+        if (!dataUri.isNullOrBlank()) {
+            val code = extractInviteCode(dataUri)
+            if (code.length == 6) {
+                InviteDeepLinkBridge.emitCode(code)
+            }
         }
     }
 

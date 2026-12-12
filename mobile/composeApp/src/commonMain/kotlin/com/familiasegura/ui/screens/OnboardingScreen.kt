@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,9 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.AppUiState
+import com.familiasegura.domain.model.extractInviteCode
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.theme.EmeraldDark
 import com.familiasegura.ui.theme.EmeraldLight
@@ -61,18 +64,28 @@ fun OnboardingScreen(
     onJoinCircle: (inviteCode: String, displayName: String) -> Unit,
     onSaveServerUrl: (String) -> Unit,
     onTestHealth: () -> Unit,
+    initialInviteCode: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val accessible = LocalAccessibleMode.current
     val btnHeight = if (accessible) 64.dp else 48.dp
+    val clipboard = LocalClipboardManager.current
 
-    var showWelcome by remember { mutableStateOf(true) }
-    var createMode by remember { mutableStateOf(true) }
+    var showWelcome by remember { mutableStateOf(initialInviteCode == null) }
+    var createMode by remember { mutableStateOf(initialInviteCode == null) }
     var circleName by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
-    var inviteCode by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf(initialInviteCode.orEmpty()) }
     var showServerConfig by remember { mutableStateOf(false) }
     var serverUrlDraft by remember(state.serverBaseUrl) { mutableStateOf(state.serverBaseUrl) }
+
+    LaunchedEffect(initialInviteCode) {
+        if (!initialInviteCode.isNullOrBlank()) {
+            showWelcome = false
+            createMode = false
+            inviteCode = extractInviteCode(initialInviteCode)
+        }
+    }
 
     if (showWelcome) {
         WelcomeStage(
@@ -172,13 +185,23 @@ fun OnboardingScreen(
         } else {
             OutlinedTextField(
                 value = inviteCode,
-                onValueChange = { inviteCode = it.uppercase().take(6) },
+                onValueChange = { inviteCode = extractInviteCode(it) },
                 label = { Text("Código de invitación (6 caracteres)") },
-                placeholder = { Text("Ej: A7K9M2") },
+                placeholder = { Text("Ej: A7K9M2 (podés pegar el mensaje completo)") },
                 colors = onboardingFieldColors,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            TextButton(
+                onClick = {
+                    val clip = clipboard.getText()?.text.orEmpty()
+                    if (clip.isNotBlank()) {
+                        inviteCode = extractInviteCode(clip)
+                    }
+                },
+            ) {
+                Text("Pegar código desde portapapeles", color = Color(0xFFD4F2E7))
+            }
         }
 
         OutlinedTextField(

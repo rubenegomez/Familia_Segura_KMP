@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.familiasegura.data.repo.SafetyRepositoryHolder
 import com.familiasegura.domain.model.GeoPoint
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
@@ -46,6 +47,9 @@ class LocationForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+
+        AndroidPlatformHolder.init(applicationContext)
+        SafetyRepositoryHolder.ensureInitialized()
 
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -98,6 +102,12 @@ class LocationForegroundService : Service() {
     override fun onDestroy() {
         stopLocationUpdates()
         super.onDestroy()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // El usuario deslizó la app desde Recientes durante un viaje/SOS activo:
+        // mantener el servicio de ubicación vivo hasta confirmar llegada o finalizar.
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

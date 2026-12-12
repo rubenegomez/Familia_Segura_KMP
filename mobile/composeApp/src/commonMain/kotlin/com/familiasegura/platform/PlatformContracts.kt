@@ -82,6 +82,22 @@ object NotificationBridge {
     }
 }
 
+object InviteDeepLinkBridge {
+    private val _pendingCode = MutableStateFlow<String?>(null)
+    val pendingCode: StateFlow<String?> = _pendingCode.asStateFlow()
+
+    fun emitCode(code: String) {
+        val clean = code.trim().uppercase().filter { it.isLetterOrDigit() }.take(6)
+        if (clean.length == 6) {
+            _pendingCode.value = clean
+        }
+    }
+
+    fun consumeCode() {
+        _pendingCode.value = null
+    }
+}
+
 expect fun initializePushNotifications()
 
 expect fun showLocalStatusBarNotification(

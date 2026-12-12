@@ -605,3 +605,11 @@ def test_list_circle_alerts_isolation(harness: ApiHarness) -> None:
 
     alerts_b = c.get("/api/familia/alerts", headers=_auth_header(admin_b["auth_token"])).json()
     assert alerts_b == []
+
+
+def test_render_invite_join_page(harness: ApiHarness) -> None:
+    r = harness.client.get("/familia/unirse/a7k9m2")
+    assert r.status_code == 200
+    assert "A7K9M2" in r.text
+    assert "familiasegura://join/A7K9M2" in r.text
+    assert "Copiar código" in r.text

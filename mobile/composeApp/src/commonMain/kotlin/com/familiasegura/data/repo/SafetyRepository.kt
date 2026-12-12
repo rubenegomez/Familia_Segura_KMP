@@ -55,7 +55,10 @@ import com.familiasegura.platform.provideLocationTracker
 import com.familiasegura.platform.provideSecureStorage
 import com.familiasegura.platform.provideWhatsAppShareLauncher
 import com.familiasegura.platform.requestRuntimePermissions
+import com.familiasegura.platform.showLocalStatusBarNotification
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -323,7 +326,12 @@ class SafetyRepository(
         }
 
         if (next is SafetyState.TripArrived && prev !is SafetyState.TripArrived) {
-            completeArrival(next.tripId, sample.point, sample.batteryPct)
+            completeArrival(
+                tripId = next.tripId,
+                point = sample.point,
+                batteryPct = sample.batteryPct,
+                destLabel = next.destLabel,
+            )
             return
         }
 
@@ -842,11 +850,16 @@ class SafetyRepository(
         val next = stateMachine.dispatch(SafetyEvent.ManualMarkArrived(currentEpochSeconds()))
         _uiState.update { it.copy(safetyState = next) }
         scope.launch {
-            completeArrival(trip.id, lastSample, battery)
+            completeArrival(trip.id, lastSample, battery, trip.destLabel)
         }
     }
 
-    private suspend fun completeArrival(tripId: String, point: GeoPoint?, batteryPct: Int?) {
+    private suspend fun completeArrival(
+        tripId: String,
+        point: GeoPoint?,
+        batteryPct: Int?,
+        destLabel: String? = null,
+    ) {
         locationTracker.stopTracking()
         geofenceEngine.clearAll()
         queries.clearActiveTrip()
@@ -855,6 +868,12 @@ class SafetyRepository(
         runCatching {
             api.arriveTrip(tripId, dto)
         }.onSuccess {
+            val destino = destLabel?.takeIf { it.isNotBlank() } ?: "tu destino"
+            showLocalStatusBarNotification(
+                title = "Llegaste bien",
+                body = "Aviso automático enviado a tu círculo: llegaste a $destino.",
+                isCritical = false,
+            )
             _uiState.update { it.copy(infoMessage = "Aviso de llegada enviado") }
         }.onFailure {
             outbox.enqueue(
@@ -1157,5 +1176,21 @@ class SafetyRepository(
             is ApiException -> err.message
             else -> err.message ?: "Error de conexión"
         }
+    }
+}
+
+object SafetyRepositoryHolder {
+    private var instance: SafetyRepository? = null
+
+    fun getInstance(): SafetyRepository {
+        val current = instance
+        if (current != null) return current
+        return SafetyRepository(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        ).also { instance = it }
+    }
+
+    fun ensureInitialized() {
+        getInstance()
     }
 }

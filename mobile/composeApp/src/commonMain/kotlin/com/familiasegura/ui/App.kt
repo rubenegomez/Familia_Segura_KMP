@@ -47,16 +47,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
-import com.familiasegura.data.repo.SafetyRepository
+import com.familiasegura.data.repo.SafetyRepositoryHolder
 import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.trip.SafetyState
+import com.familiasegura.platform.InviteDeepLinkBridge
 import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.ui.components.AdBannerSlot
@@ -82,19 +82,37 @@ private enum class MainTab(val label: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun App() {
-    val scope = rememberCoroutineScope()
-    val repository = remember { SafetyRepository(scope = scope) }
+    val repository = remember { SafetyRepositoryHolder.getInstance() }
     val state by repository.uiState.collectAsState()
     val widgetSosTrigger by SosLaunchBridge.trigger.collectAsState()
     val openNotificationsTrigger by NotificationBridge.openNotifications.collectAsState()
+    val pendingInviteCode by InviteDeepLinkBridge.pendingCode.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var showAbout by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
+    var onboardingInviteCode by remember { mutableStateOf<String?>(null) }
+    var circlePendingJoinCode by remember { mutableStateOf<String?>(null) }
     var showSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         delay(700L)
         showSplash = false
+    }
+
+    LaunchedEffect(pendingInviteCode, state.session) {
+        if (!pendingInviteCode.isNullOrBlank()) {
+            val code = pendingInviteCode!!
+            InviteDeepLinkBridge.consumeCode()
+            showSplash = false
+            if (state.session == null) {
+                onboardingInviteCode = code
+            } else {
+                showAbout = false
+                showNotifications = false
+                selectedTab = MainTab.CIRCLE
+                circlePendingJoinCode = code
+            }
+        }
     }
 
     LaunchedEffect(openNotificationsTrigger, state.session) {
@@ -170,13 +188,16 @@ fun App() {
                 OnboardingScreen(
                     state = state,
                     onCreateCircle = { circleName, displayName ->
+                        onboardingInviteCode = null
                         repository.createCircle(circleName, displayName)
                     },
                     onJoinCircle = { code, displayName ->
+                        onboardingInviteCode = null
                         repository.joinCircle(code, displayName)
                     },
                     onSaveServerUrl = { repository.updateServerUrl(it) },
                     onTestHealth = { repository.testHealth() },
+                    initialInviteCode = onboardingInviteCode,
                 )
                 return@Surface
             }
@@ -401,6 +422,8 @@ fun App() {
                                     repository.shareTextToPhoneOnWhatsApp(phoneDigits, msg)
                                 },
                                 onRefreshCircle = { repository.refreshCircle() },
+                                pendingJoinCode = circlePendingJoinCode,
+                                onConsumePendingJoinCode = { circlePendingJoinCode = null },
                                 modifier = Modifier.weight(1f),
                             )
 
