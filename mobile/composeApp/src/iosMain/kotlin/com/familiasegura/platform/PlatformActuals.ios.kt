@@ -48,6 +48,11 @@ actual fun fetchCurrentLocation(onResult: (GeoPoint?) -> Unit) {
     IosLocationCoordinator.shared.fetchSingleLocation(onResult)
 }
 
+actual fun pickDeviceContact(onResult: (PickedContact?) -> Unit) {
+    // Pendiente de conectar CNContactPickerViewController en iOS.
+    onResult(null)
+}
+
 private class IosSecureStorage : SecureStorage {
     private val defaults = NSUserDefaults.standardUserDefaults
 
@@ -76,10 +81,18 @@ private class IosSecureStorage : SecureStorage {
         return name to phone
     }
 
+    override fun saveEmergencyContactsJson(json: String) {
+        defaults.setObject(json, forKey = "familia_segura_emergency_contacts_json")
+    }
+
+    override fun getEmergencyContactsJson(): String? =
+        defaults.stringForKey("familia_segura_emergency_contacts_json")
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
         defaults.removeObjectForKey("familia_segura_emergency_name")
         defaults.removeObjectForKey("familia_segura_emergency_phone")
+        defaults.removeObjectForKey("familia_segura_emergency_contacts_json")
     }
 }
 

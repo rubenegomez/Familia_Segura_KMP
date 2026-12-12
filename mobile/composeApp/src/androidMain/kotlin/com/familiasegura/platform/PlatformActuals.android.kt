@@ -61,6 +61,8 @@ object AndroidPlatformHolder {
 
     var onRequestRuntimePermissions: (() -> Unit)? = null
     var onPermissionsGranted: (() -> Unit)? = null
+    var onPickContact: (() -> Unit)? = null
+    var pendingContactCallback: ((PickedContact?) -> Unit)? = null
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -83,6 +85,16 @@ actual fun currentPlatformName(): String = "ANDROID"
 
 actual fun requestRuntimePermissions() {
     AndroidPlatformHolder.onRequestRuntimePermissions?.invoke()
+}
+
+actual fun pickDeviceContact(onResult: (PickedContact?) -> Unit) {
+    val launcher = AndroidPlatformHolder.onPickContact
+    if (launcher == null) {
+        onResult(null)
+        return
+    }
+    AndroidPlatformHolder.pendingContactCallback = onResult
+    launcher()
 }
 
 @SuppressLint("MissingPermission")
@@ -159,6 +171,13 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         return name to phone
     }
 
+    override fun saveEmergencyContactsJson(json: String) {
+        prefs.edit().putString(KEY_EMERGENCY_CONTACTS_JSON, json).apply()
+    }
+
+    override fun getEmergencyContactsJson(): String? =
+        prefs.getString(KEY_EMERGENCY_CONTACTS_JSON, null)
+
     override fun clear() {
         val currentUrl = getServerUrl()
         prefs.edit().clear().apply()
@@ -211,6 +230,7 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_EMERGENCY_NAME = "emergency_name"
         private const val KEY_EMERGENCY_PHONE = "emergency_phone"
+        private const val KEY_EMERGENCY_CONTACTS_JSON = "emergency_contacts_json"
     }
 }
 

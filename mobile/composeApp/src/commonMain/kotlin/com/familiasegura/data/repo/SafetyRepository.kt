@@ -24,6 +24,8 @@ import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.Place
 import com.familiasegura.domain.model.PlaceCategory
+import com.familiasegura.domain.model.removeContact
+import com.familiasegura.domain.model.upsertContact
 import com.familiasegura.domain.trip.SafetyEvent
 import com.familiasegura.domain.trip.SafetyState
 import com.familiasegura.domain.trip.TripStateMachine
@@ -71,7 +73,7 @@ data class AppUiState(
     val circleTrips: List<TripDto> = emptyList(),
     val safetyState: SafetyState = SafetyState.Idle,
     val preferences: AppPreferences = AppPreferences(),
-    val emergencyContact: EmergencyContact = EmergencyContact(),
+    val emergencyContacts: List<EmergencyContact> = emptyList(),
     val lastExternalLink: ExternalContactLinkDto? = null,
     val serverBaseUrl: String = ApiClient.DEFAULT_BASE_URL,
     val pendingOutboxCount: Int = 0,
@@ -113,13 +115,10 @@ class SafetyRepository(
     )
 
     private val _uiState = MutableStateFlow(
-        run {
-            val (emName, emPhone) = secureStorage.getEmergencyContact()
-            AppUiState(
-                serverBaseUrl = secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL,
-                emergencyContact = EmergencyContact(name = emName, phone = emPhone),
-            )
-        },
+        AppUiState(
+            serverBaseUrl = secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL,
+            emergencyContacts = loadInitialEmergencyContacts(),
+        ),
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -727,20 +726,48 @@ class SafetyRepository(
         }
     }
 
-    fun updateEmergencyContact(name: String, phone: String) {
-        val cleanName = name.trim()
-        val cleanPhone = phone.trim()
-        secureStorage.saveEmergencyContact(cleanName, cleanPhone)
+    private fun loadInitialEmergencyContacts(): List<EmergencyContact> {
+        val rawJson = secureStorage.getEmergencyContactsJson()
+        if (!rawJson.isNullOrBlank()) {
+            val decoded = runCatching { json.decodeFromString<List<EmergencyContact>>(rawJson) }.getOrNull()
+            if (decoded != null) return decoded
+        }
+        val (legacyName, legacyPhone) = secureStorage.getEmergencyContact()
+        val legacy = EmergencyContact(name = legacyName, phone = legacyPhone)
+        return if (legacy.isConfigured) {
+            val migrated = listOf(legacy)
+            secureStorage.saveEmergencyContactsJson(json.encodeToString(migrated))
+            migrated
+        } else {
+            emptyList()
+        }
+    }
+
+    fun addEmergencyContact(name: String, phone: String) {
+        val updated = _uiState.value.emergencyContacts.upsertContact(
+            EmergencyContact(name = name, phone = phone),
+        )
+        secureStorage.saveEmergencyContactsJson(json.encodeToString(updated))
         _uiState.update {
             it.copy(
-                emergencyContact = EmergencyContact(name = cleanName, phone = cleanPhone),
+                emergencyContacts = updated,
                 infoMessage = "Contacto de emergencia guardado",
             )
         }
     }
 
-    fun dialEmergencyContact() {
-        val contact = _uiState.value.emergencyContact
+    fun removeEmergencyContact(phoneDigits: String) {
+        val updated = _uiState.value.emergencyContacts.removeContact(phoneDigits)
+        secureStorage.saveEmergencyContactsJson(json.encodeToString(updated))
+        _uiState.update {
+            it.copy(
+                emergencyContacts = updated,
+                infoMessage = "Contacto de emergencia eliminado",
+            )
+        }
+    }
+
+    fun dialEmergencyContact(contact: EmergencyContact) {
         if (contact.isConfigured) {
             emergencyDialer.dial(contact.phone)
         }
@@ -748,6 +775,10 @@ class SafetyRepository(
 
     fun shareTextOnWhatsApp(message: String) {
         whatsAppShare.shareText(message)
+    }
+
+    fun shareTextToPhoneOnWhatsApp(phoneDigits: String?, message: String) {
+        whatsAppShare.shareTextToPhone(phoneDigits, message)
     }
 
     fun shareCurrentTripOnWhatsApp() {
@@ -771,7 +802,7 @@ class SafetyRepository(
         whatsAppShare.shareText(msg)
     }
 
-    fun shareSosOnWhatsApp() {
+    fun shareSosOnWhatsApp(target: EmergencyContact? = null) {
         val name = _uiState.value.session?.displayName ?: "Familiar"
         val circleName = _uiState.value.session?.circleName ?: "Familia Segura"
         val sample = when (val st = _uiState.value.safetyState) {
@@ -782,9 +813,9 @@ class SafetyRepository(
         val loc = sample?.let {
             " Ubicación: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
         } ?: ""
-        val emergencyDigits = _uiState.value.emergencyContact.takeIf { it.isConfigured }?.phoneDigits()
+        val chosen = target ?: _uiState.value.emergencyContacts.firstOrNull { it.isConfigured }
         whatsAppShare.shareTextToPhone(
-            phoneDigits = emergencyDigits,
+            phoneDigits = chosen?.phoneDigits(),
             message = "[Familia Segura] ¡ALERTA SOS! Soy $name ($circleName), necesito ayuda urgente.$loc",
         )
     }

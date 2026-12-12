@@ -1,13 +1,16 @@
 package com.familiasegura.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import com.familiasegura.platform.AndroidPlatformHolder
+import com.familiasegura.platform.PickedContact
 import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.ui.App
 
@@ -25,11 +28,58 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val contactPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = AndroidPlatformHolder.pendingContactCallback
+        AndroidPlatformHolder.pendingContactCallback = null
+        if (callback == null) return@registerForActivityResult
+        if (result.resultCode != Activity.RESULT_OK) {
+            callback(null)
+            return@registerForActivityResult
+        }
+        val uri = result.data?.data
+        if (uri == null) {
+            callback(null)
+            return@registerForActivityResult
+        }
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+        )
+        val picked = runCatching {
+            contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                    val number = if (numIdx >= 0) cursor.getString(numIdx).orEmpty() else ""
+                    if (number.isNotBlank()) {
+                        PickedContact(name = name.ifBlank { "Contacto" }, phone = number)
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+        callback(picked)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AndroidPlatformHolder.init(applicationContext)
         AndroidPlatformHolder.onRequestRuntimePermissions = {
             requestSafetyPermissions()
+        }
+        AndroidPlatformHolder.onPickContact = {
+            val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+            runCatching { contactPickerLauncher.launch(intent) }.onFailure {
+                val cb = AndroidPlatformHolder.pendingContactCallback
+                AndroidPlatformHolder.pendingContactCallback = null
+                cb?.invoke(null)
+            }
         }
         handleWidgetIntent(intent)
         setContent {
@@ -52,6 +102,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         AndroidPlatformHolder.onRequestRuntimePermissions = null
         AndroidPlatformHolder.onPermissionsGranted = null
+        AndroidPlatformHolder.onPickContact = null
+        AndroidPlatformHolder.pendingContactCallback = null
         super.onDestroy()
     }
 

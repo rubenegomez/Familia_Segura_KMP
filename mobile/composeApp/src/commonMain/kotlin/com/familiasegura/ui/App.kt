@@ -233,13 +233,13 @@ fun App() {
                 ) {
                     SosBanner(
                         safetyState = state.safetyState,
-                        emergencyContact = state.emergencyContact,
+                        emergencyContacts = state.emergencyContacts,
                         minHeightDp = btnMinHeight.value,
                         onStartSos = { repository.startSosCountdown() },
                         onCancelCountdown = { repository.cancelSosCountdown() },
                         onCancelActiveSos = { repository.cancelActiveSos() },
-                        onShareSosWhatsApp = { repository.shareSosOnWhatsApp() },
-                        onDialEmergency = { repository.dialEmergencyContact() },
+                        onShareSosWhatsApp = { repository.shareSosOnWhatsApp(it) },
+                        onDialEmergency = { repository.dialEmergencyContact(it) },
                     )
 
                     val feedback = state.errorMessage ?: state.infoMessage
@@ -289,7 +289,9 @@ fun App() {
                             onCreateExternalContact = { name, channel ->
                                 repository.createExternalContact(name, channel)
                             },
-                            onShareWhatsApp = { repository.shareTextOnWhatsApp(it) },
+                            onShareWhatsApp = { phoneDigits, msg ->
+                                repository.shareTextToPhoneOnWhatsApp(phoneDigits, msg)
+                            },
                             onRefreshCircle = { repository.refreshCircle() },
                             modifier = Modifier.weight(1f),
                         )
@@ -297,8 +299,11 @@ fun App() {
                         MainTab.SETTINGS -> SettingsScreen(
                             state = state,
                             onPreferencesChanged = { repository.updatePreferences(it) },
-                            onSaveEmergencyContact = { name, phone ->
-                                repository.updateEmergencyContact(name, phone)
+                            onAddEmergencyContact = { name, phone ->
+                                repository.addEmergencyContact(name, phone)
+                            },
+                            onRemoveEmergencyContact = { phoneDigits ->
+                                repository.removeEmergencyContact(phoneDigits)
                             },
                             onSaveServerUrl = { repository.updateServerUrl(it) },
                             onTestHealth = { repository.testHealth() },
@@ -316,13 +321,13 @@ fun App() {
 @Composable
 private fun SosBanner(
     safetyState: SafetyState,
-    emergencyContact: EmergencyContact,
+    emergencyContacts: List<EmergencyContact>,
     minHeightDp: Float,
     onStartSos: () -> Unit,
     onCancelCountdown: () -> Unit,
     onCancelActiveSos: () -> Unit,
-    onShareSosWhatsApp: () -> Unit,
-    onDialEmergency: () -> Unit,
+    onShareSosWhatsApp: (EmergencyContact?) -> Unit,
+    onDialEmergency: (EmergencyContact) -> Unit,
 ) {
     val btnShape = RoundedCornerShape(16.dp)
     when (safetyState) {
@@ -364,37 +369,40 @@ private fun SosBanner(
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onError,
                     )
-                    if (emergencyContact.isConfigured) {
-                        OutlinedButton(
-                            onClick = onShareSosWhatsApp,
-                            shape = btnShape,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
-                        ) {
-                            Text(
-                                "Respaldo manual: WhatsApp a ${emergencyContact.name}",
-                                color = MaterialTheme.colorScheme.onError,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onDialEmergency,
-                            shape = btnShape,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
-                        ) {
-                            Text(
-                                "Llamar a ${emergencyContact.name}",
-                                color = MaterialTheme.colorScheme.onError,
-                            )
+                    val configuredContacts = emergencyContacts.filter { it.isConfigured }
+                    if (configuredContacts.isNotEmpty()) {
+                        configuredContacts.forEach { contact ->
+                            OutlinedButton(
+                                onClick = { onShareSosWhatsApp(contact) },
+                                shape = btnShape,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
+                            ) {
+                                Text(
+                                    "WhatsApp SOS a ${contact.name}",
+                                    color = MaterialTheme.colorScheme.onError,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onDialEmergency(contact) },
+                                shape = btnShape,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
+                            ) {
+                                Text(
+                                    "Llamar a ${contact.name}",
+                                    color = MaterialTheme.colorScheme.onError,
+                                )
+                            }
                         }
                     } else {
                         OutlinedButton(
-                            onClick = onShareSosWhatsApp,
+                            onClick = { onShareSosWhatsApp(null) },
                             shape = btnShape,
                             modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
                         ) {
                             Text("Respaldo manual: WhatsApp", color = MaterialTheme.colorScheme.onError)
                         }
                         Text(
-                            "Tip: configurá un contacto de emergencia en Ajustes para abrir directo su WhatsApp o llamarlo.",
+                            "Tip: agregá contactos de emergencia en Ajustes para abrir directo su WhatsApp o llamarlos.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onError,
                         )

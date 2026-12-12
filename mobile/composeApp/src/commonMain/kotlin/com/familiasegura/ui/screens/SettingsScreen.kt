@@ -3,16 +3,23 @@ package com.familiasegura.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.AppPreferences
+import com.familiasegura.platform.pickDeviceContact
 import com.familiasegura.ui.theme.LocalAccessibleMode
 import com.familiasegura.ui.theme.familiaTextFieldColors
 
@@ -36,7 +44,8 @@ import com.familiasegura.ui.theme.familiaTextFieldColors
 fun SettingsScreen(
     state: AppUiState,
     onPreferencesChanged: (AppPreferences) -> Unit,
-    onSaveEmergencyContact: (name: String, phone: String) -> Unit,
+    onAddEmergencyContact: (name: String, phone: String) -> Unit,
+    onRemoveEmergencyContact: (phoneDigits: String) -> Unit,
     onSaveServerUrl: (String) -> Unit,
     onTestHealth: () -> Unit,
     onFlushOutbox: () -> Unit,
@@ -46,12 +55,8 @@ fun SettingsScreen(
     val accessible = LocalAccessibleMode.current
     val btnHeight = if (accessible) 64.dp else 48.dp
     var serverUrlDraft by remember(state.serverBaseUrl) { mutableStateOf(state.serverBaseUrl) }
-    var emergencyNameDraft by remember(state.emergencyContact.name) {
-        mutableStateOf(state.emergencyContact.name)
-    }
-    var emergencyPhoneDraft by remember(state.emergencyContact.phone) {
-        mutableStateOf(state.emergencyContact.phone)
-    }
+    var emergencyNameDraft by remember { mutableStateOf("") }
+    var emergencyPhoneDraft by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -67,11 +72,58 @@ fun SettingsScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Contacto de emergencia (SOS)", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "Al activar SOS se abrirá WhatsApp directo a este número (o podrás llamarlo con un toque).",
+                    "Contactos de emergencia (${state.emergencyContacts.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    "Podés elegir varios contactos de tu agenda para abrir directo su WhatsApp o llamarlos en un toque ante SOS.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+
+                OutlinedButton(
+                    onClick = {
+                        pickDeviceContact { picked ->
+                            if (picked != null) {
+                                if (picked.phone.filter { it.isDigit() }.length >= 8) {
+                                    onAddEmergencyContact(picked.name, picked.phone)
+                                } else {
+                                    emergencyNameDraft = picked.name
+                                    emergencyPhoneDraft = picked.phone
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Icon(Icons.Default.Contacts, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Elegir de la agenda del celular")
+                }
+
+                if (state.emergencyContacts.isNotEmpty()) {
+                    state.emergencyContacts.forEach { contact ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(contact.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(contact.phone, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                IconButton(onClick = { onRemoveEmergencyContact(contact.phoneDigits()) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Eliminar contacto")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = emergencyNameDraft,
                     onValueChange = { emergencyNameDraft = it },
@@ -92,11 +144,15 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
-                    onClick = { onSaveEmergencyContact(emergencyNameDraft, emergencyPhoneDraft) },
+                    onClick = {
+                        onAddEmergencyContact(emergencyNameDraft, emergencyPhoneDraft)
+                        emergencyNameDraft = ""
+                        emergencyPhoneDraft = ""
+                    },
                     enabled = emergencyNameDraft.isNotBlank() && emergencyPhoneDraft.filter { it.isDigit() }.length >= 8,
                     modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                 ) {
-                    Text("Guardar contacto de emergencia")
+                    Text("Agregar contacto de emergencia")
                 }
             }
         }

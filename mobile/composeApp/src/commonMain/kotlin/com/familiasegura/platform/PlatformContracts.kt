@@ -55,6 +55,13 @@ expect fun requestRuntimePermissions()
 
 expect fun fetchCurrentLocation(onResult: (GeoPoint?) -> Unit)
 
+data class PickedContact(
+    val name: String,
+    val phone: String,
+)
+
+expect fun pickDeviceContact(onResult: (PickedContact?) -> Unit)
+
 interface SecureStorage {
     fun saveAuthToken(token: String)
     fun getAuthToken(): String?
@@ -62,6 +69,8 @@ interface SecureStorage {
     fun getServerUrl(): String?
     fun saveEmergencyContact(name: String, phone: String)
     fun getEmergencyContact(): Pair<String, String>
+    fun saveEmergencyContactsJson(json: String)
+    fun getEmergencyContactsJson(): String?
     fun clear()
 }
 

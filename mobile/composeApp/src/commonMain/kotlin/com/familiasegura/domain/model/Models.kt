@@ -96,3 +96,21 @@ data class EmergencyContact(
     val isConfigured: Boolean
         get() = phoneDigits().length >= 8
 }
+
+fun List<EmergencyContact>.upsertContact(contact: EmergencyContact): List<EmergencyContact> {
+    val digits = contact.phoneDigits()
+    if (digits.length < 8) return this
+    val cleaned = EmergencyContact(
+        name = contact.name.trim().ifEmpty { "Contacto" },
+        phone = contact.phone.trim(),
+    )
+    val idx = indexOfFirst { it.phoneDigits() == digits }
+    return if (idx >= 0) {
+        toMutableList().apply { set(idx, cleaned) }
+    } else {
+        this + cleaned
+    }
+}
+
+fun List<EmergencyContact>.removeContact(phoneDigits: String): List<EmergencyContact> =
+    filterNot { it.phoneDigits() == phoneDigits }

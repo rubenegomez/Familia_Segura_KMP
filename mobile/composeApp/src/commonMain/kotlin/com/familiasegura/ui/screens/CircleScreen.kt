@@ -5,16 +5,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +35,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.AppUiState
+import com.familiasegura.platform.pickDeviceContact
 import com.familiasegura.ui.theme.LocalAccessibleMode
 import com.familiasegura.ui.theme.familiaTextFieldColors
 
@@ -39,7 +45,7 @@ fun CircleScreen(
     state: AppUiState,
     onRotateCode: () -> Unit,
     onCreateExternalContact: (displayName: String, channelType: String) -> Unit,
-    onShareWhatsApp: (String) -> Unit,
+    onShareWhatsApp: (phoneDigits: String?, message: String) -> Unit,
     onRefreshCircle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -49,6 +55,7 @@ fun CircleScreen(
     val uriHandler = LocalUriHandler.current
 
     var contactName by remember { mutableStateOf("") }
+    var selectedContactPhone by remember { mutableStateOf<String?>(null) }
     var selectedChannel by remember { mutableStateOf("WEB_PUSH") }
     var copiedFeedback by remember { mutableStateOf<String?>(null) }
 
@@ -59,13 +66,13 @@ fun CircleScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val circle = state.circle
-        if (!state.emergencyContact.isConfigured) {
+        if (state.emergencyContacts.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "Recordá configurar tu Contacto de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlo en un toque.",
+                    "Recordá configurar tus Contactos de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlos en un toque.",
                     modifier = Modifier.padding(12.dp),
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -101,12 +108,32 @@ fun CircleScreen(
                         onClick = {
                             val sender = state.session?.displayName ?: "Tu familiar"
                             onShareWhatsApp(
+                                null,
                                 "Hola, soy $sender. Unite a nuestro círculo '${circle?.name ?: "Familia"}' en Familia Segura con el código: $code",
                             )
                         },
                         enabled = code != "------",
                     ) {
                         Text("Compartir por WhatsApp")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            pickDeviceContact { picked ->
+                                if (picked != null) {
+                                    val sender = state.session?.displayName ?: "Tu familiar"
+                                    val digits = picked.phone.filter { it.isDigit() }.takeIf { it.length >= 8 }
+                                    onShareWhatsApp(
+                                        digits,
+                                        "Hola ${picked.name}, soy $sender. Unite a nuestro círculo '${circle?.name ?: "Familia"}' en Familia Segura con el código: $code",
+                                    )
+                                }
+                            }
+                        },
+                        enabled = code != "------",
+                    ) {
+                        Icon(Icons.Default.Contacts, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Invitar desde agenda")
                     }
                     if (state.session?.role == "ADMIN") {
                         OutlinedButton(onClick = onRotateCode, enabled = !state.isLoading) {
@@ -124,13 +151,13 @@ fun CircleScreen(
             }
         }
 
-        if (!state.emergencyContact.isConfigured) {
+        if (state.emergencyContacts.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "Recordá configurar tu Contacto de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlo en un toque.",
+                    "Recordá configurar tus Contactos de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlos en un toque.",
                     modifier = Modifier.padding(12.dp),
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -147,6 +174,22 @@ fun CircleScreen(
                     "Recibe avisos automáticos por Web Push (en Chrome/Safari) o Bot de Telegram.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                OutlinedButton(
+                    onClick = {
+                        pickDeviceContact { picked ->
+                            if (picked != null) {
+                                contactName = picked.name
+                                selectedContactPhone = picked.phone.filter { it.isDigit() }
+                                    .takeIf { it.length >= 8 }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Icon(Icons.Default.Contacts, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Elegir contacto de la agenda")
+                }
                 OutlinedTextField(
                     value = contactName,
                     onValueChange = { contactName = it },
@@ -155,6 +198,13 @@ fun CircleScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (selectedContactPhone != null) {
+                    Text(
+                        "Teléfono elegido de agenda listo para enviar directo por WhatsApp",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = selectedChannel == "WEB_PUSH",
@@ -218,12 +268,16 @@ fun CircleScreen(
                                 Button(
                                     onClick = {
                                         onShareWhatsApp(
+                                            selectedContactPhone,
                                             "Hola, soy $sender ($cName). Activá los avisos de Familia Segura acá: $clickableUrl",
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                                 ) {
-                                    Text("Enviar invitación por WhatsApp")
+                                    Text(
+                                        if (selectedContactPhone != null) "Enviar por WhatsApp al contacto"
+                                        else "Enviar invitación por WhatsApp",
+                                    )
                                 }
                             } else {
                                 Text(
@@ -250,13 +304,13 @@ fun CircleScreen(
             }
         }
 
-        if (!state.emergencyContact.isConfigured) {
+        if (state.emergencyContacts.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    "Recordá configurar tu Contacto de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlo en un toque.",
+                    "Recordá configurar tus Contactos de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlos en un toque.",
                     modifier = Modifier.padding(12.dp),
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
