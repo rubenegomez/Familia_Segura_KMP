@@ -81,4 +81,17 @@ class TripStateMachineTest {
         sm.dispatch(SafetyEvent.CancelActiveSos)
         assertIs<SafetyState.Idle>(sm.state)
     }
+
+    @Test
+    fun sosCountdownPreservesLocationSampleWhenActivatingSos() {
+        val sm = TripStateMachine()
+        sm.dispatch(SafetyEvent.StartSosCountdown(durationSec = 2))
+        sm.dispatch(SafetyEvent.LocationSample(dest, batteryPct = 65, nowEpochSec = 300L))
+        sm.dispatch(SafetyEvent.SosCountdownTick(nowEpochSec = 301L))
+        sm.dispatch(SafetyEvent.SosCountdownTick(nowEpochSec = 302L))
+
+        val activeSos = assertIs<SafetyState.SosActive>(sm.state)
+        assertEquals(dest, activeSos.lastSample)
+        assertEquals(65, activeSos.lastBatteryPct)
+    }
 }

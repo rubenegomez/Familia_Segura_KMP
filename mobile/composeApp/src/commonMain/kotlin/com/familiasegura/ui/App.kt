@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.SafetyRepository
 import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.trip.SafetyState
+import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.screens.CircleScreen
 import com.familiasegura.ui.screens.HomeTripScreen
@@ -75,12 +76,25 @@ fun App() {
     val scope = rememberCoroutineScope()
     val repository = remember { SafetyRepository(scope = scope) }
     val state by repository.uiState.collectAsState()
+    val widgetSosTrigger by SosLaunchBridge.trigger.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var showSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         delay(700L)
         showSplash = false
+    }
+
+    LaunchedEffect(widgetSosTrigger, state.session) {
+        if (widgetSosTrigger) {
+            showSplash = false
+            if (state.session != null) {
+                SosLaunchBridge.consumeSosLaunch()
+                repository.startSosCountdown()
+            } else {
+                SosLaunchBridge.consumeSosLaunch()
+            }
+        }
     }
 
     LaunchedEffect(state.safetyState) {
@@ -319,7 +333,7 @@ private fun SosBanner(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Enviando SOS en ${safetyState.remainingSec} s...",
+                        "SOS silencioso en ${safetyState.remainingSec} s — se enviará automáticamente",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
@@ -346,7 +360,7 @@ private fun SosBanner(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "SOS ACTIVO — Ubicación en vivo compartida",
+                        "SOS ACTIVO (modo silencioso) — Aviso enviado a tu círculo",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onError,
                     )
@@ -357,7 +371,7 @@ private fun SosBanner(
                             modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
                         ) {
                             Text(
-                                "Enviar SOS por WhatsApp a ${emergencyContact.name}",
+                                "Respaldo manual: WhatsApp a ${emergencyContact.name}",
                                 color = MaterialTheme.colorScheme.onError,
                             )
                         }
@@ -377,7 +391,7 @@ private fun SosBanner(
                             shape = btnShape,
                             modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
                         ) {
-                            Text("Enviar SOS por WhatsApp", color = MaterialTheme.colorScheme.onError)
+                            Text("Respaldo manual: WhatsApp", color = MaterialTheme.colorScheme.onError)
                         }
                         Text(
                             "Tip: configurá un contacto de emergencia en Ajustes para abrir directo su WhatsApp o llamarlo.",

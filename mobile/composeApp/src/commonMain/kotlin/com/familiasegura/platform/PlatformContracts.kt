@@ -6,8 +6,11 @@ import app.cash.sqldelight.db.SqlDriver
 import com.familiasegura.domain.model.GeoPoint
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 const val OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
@@ -24,6 +27,19 @@ object LocationEventBridge {
 
     fun emitSample(sample: DeviceLocationSample) {
         _samples.tryEmit(sample)
+    }
+}
+
+object SosLaunchBridge {
+    private val _trigger = MutableStateFlow(false)
+    val trigger: StateFlow<Boolean> = _trigger.asStateFlow()
+
+    fun requestSosLaunch() {
+        _trigger.value = true
+    }
+
+    fun consumeSosLaunch() {
+        _trigger.value = false
     }
 }
 

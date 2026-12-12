@@ -38,6 +38,7 @@ import com.familiasegura.platform.WhatsAppShareLauncher
 import com.familiasegura.platform.createDatabaseDriver
 import com.familiasegura.platform.currentEpochSeconds
 import com.familiasegura.platform.currentPlatformName
+import com.familiasegura.platform.fetchCurrentLocation
 import com.familiasegura.platform.provideAlertSoundController
 import com.familiasegura.platform.provideEmergencyDialer
 import com.familiasegura.platform.provideGeofenceEngine
@@ -611,6 +612,20 @@ class SafetyRepository(
         requestRuntimePermissions()
         val next = stateMachine.dispatch(SafetyEvent.StartSosCountdown(durationSec = 5))
         _uiState.update { it.copy(safetyState = next) }
+        val trackingId = (next as? SafetyState.SosCountdown)?.activeTrip?.id ?: "sos-countdown"
+        locationTracker.startTracking(trackingId)
+        fetchCurrentLocation { pt ->
+            if (pt != null) {
+                LocationEventBridge.emitSample(
+                    DeviceLocationSample(
+                        point = pt,
+                        accuracyMeters = null,
+                        batteryPct = null,
+                        epochSec = currentEpochSeconds(),
+                    ),
+                )
+            }
+        }
     }
 
     fun tickSosCountdown() {
@@ -624,9 +639,8 @@ class SafetyRepository(
     }
 
     private fun triggerActiveSos(sosState: SafetyState.SosActive) {
-        if (_uiState.value.preferences.soundEnabled) {
-            soundController.playSosTone()
-        }
+        // Modo discreto/silencioso: no reproducir sirena en el teléfono de la víctima
+        soundController.stopTone()
         locationTracker.startTracking(sosState.activeTrip?.id ?: "sos-active")
         scope.launch {
             val dto = SosTriggerDto(
@@ -637,7 +651,9 @@ class SafetyRepository(
             )
             runCatching { api.triggerSos(dto) }
                 .onSuccess {
-                    _uiState.update { it.copy(infoMessage = "¡Alerta SOS enviada a tu círculo!") }
+                    _uiState.update {
+                        it.copy(infoMessage = "SOS enviado automáticamente en modo silencioso a tu círculo")
+                    }
                 }
                 .onFailure {
                     outbox.enqueue(
@@ -648,7 +664,7 @@ class SafetyRepository(
                     _uiState.update {
                         it.copy(
                             pendingOutboxCount = outbox.pendingCount(),
-                            errorMessage = "Sin red: SOS en cola offline para reintento",
+                            errorMessage = "Sin red: SOS en cola offline para reintento automático",
                         )
                     }
                 }
@@ -657,6 +673,9 @@ class SafetyRepository(
 
     fun cancelSosCountdown() {
         val next = stateMachine.dispatch(SafetyEvent.CancelSosCountdown)
+        if (!next.shouldTrackLocation) {
+            locationTracker.stopTracking()
+        }
         _uiState.update { it.copy(safetyState = next) }
     }
 

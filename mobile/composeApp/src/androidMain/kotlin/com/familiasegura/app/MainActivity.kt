@@ -1,12 +1,14 @@
 package com.familiasegura.app
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import com.familiasegura.platform.AndroidPlatformHolder
+import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.ui.App
 
 class MainActivity : ComponentActivity() {
@@ -29,8 +31,21 @@ class MainActivity : ComponentActivity() {
         AndroidPlatformHolder.onRequestRuntimePermissions = {
             requestSafetyPermissions()
         }
+        handleWidgetIntent(intent)
         setContent {
             App()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
+    private fun handleWidgetIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(SosAppWidgetProvider.EXTRA_START_SOS_COUNTDOWN, false) == true) {
+            SosLaunchBridge.requestSosLaunch()
         }
     }
 
