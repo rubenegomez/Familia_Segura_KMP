@@ -71,6 +71,8 @@ interface SecureStorage {
     fun getEmergencyContact(): Pair<String, String>
     fun saveEmergencyContactsJson(json: String)
     fun getEmergencyContactsJson(): String?
+    fun saveSavedCirclesJson(json: String)
+    fun getSavedCirclesJson(): String?
     fun clear()
 }
 

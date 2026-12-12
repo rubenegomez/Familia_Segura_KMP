@@ -217,43 +217,45 @@ fun OnboardingScreen(
             }
         }
 
-        TextButton(onClick = { showServerConfig = !showServerConfig }) {
-            Text(
-                if (showServerConfig) "Ocultar configuración de servidor" else "Servidor (avanzado)",
-                color = Color(0xFFD4F2E7),
-            )
-        }
+        if (AppBuildConfig.ALLOW_SERVER_CONFIG) {
+            TextButton(onClick = { showServerConfig = !showServerConfig }) {
+                Text(
+                    if (showServerConfig) "Ocultar configuración de servidor" else "Servidor (avanzado)",
+                    color = Color(0xFFD4F2E7),
+                )
+            }
 
-        if (showServerConfig) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            if (showServerConfig) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    OutlinedTextField(
-                        value = serverUrlDraft,
-                        onValueChange = { serverUrlDraft = it },
-                        label = { Text("URL base API (/api/familia/)") },
-                        colors = fieldColors,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onSaveServerUrl(serverUrlDraft) }) {
-                            Text("Guardar URL")
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = serverUrlDraft,
+                            onValueChange = { serverUrlDraft = it },
+                            label = { Text("URL base API (/api/familia/)") },
+                            colors = fieldColors,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onSaveServerUrl(serverUrlDraft) }) {
+                                Text("Guardar URL")
+                            }
+                            OutlinedButton(onClick = {
+                                onSaveServerUrl(serverUrlDraft)
+                                onTestHealth()
+                            }) {
+                                Text("Probar /health")
+                            }
                         }
-                        OutlinedButton(onClick = {
-                            onSaveServerUrl(serverUrlDraft)
-                            onTestHealth()
-                        }) {
-                            Text("Probar /health")
+                        if (state.healthSummary != null) {
+                            Text(state.healthSummary, style = MaterialTheme.typography.bodyMedium)
                         }
-                    }
-                    if (state.healthSummary != null) {
-                        Text(state.healthSummary, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

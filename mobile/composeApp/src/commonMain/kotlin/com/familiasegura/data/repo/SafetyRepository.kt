@@ -1,5 +1,6 @@
 package com.familiasegura.data.repo
 
+import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.local.db.FamiliaSeguraDb
 import com.familiasegura.data.remote.ApiClient
 import com.familiasegura.data.remote.ApiException
@@ -24,7 +25,10 @@ import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.Place
 import com.familiasegura.domain.model.PlaceCategory
+import com.familiasegura.domain.model.SavedCircleAccount
+import com.familiasegura.domain.model.removeCircleAccount
 import com.familiasegura.domain.model.removeContact
+import com.familiasegura.domain.model.upsertCircleAccount
 import com.familiasegura.domain.model.upsertContact
 import com.familiasegura.domain.trip.SafetyEvent
 import com.familiasegura.domain.trip.SafetyState
@@ -68,6 +72,7 @@ data class SessionInfo(
 
 data class AppUiState(
     val session: SessionInfo? = null,
+    val savedCircles: List<SavedCircleAccount> = emptyList(),
     val circle: CircleDetailDto? = null,
     val places: List<Place> = emptyList(),
     val circleTrips: List<TripDto> = emptyList(),
@@ -116,7 +121,12 @@ class SafetyRepository(
 
     private val _uiState = MutableStateFlow(
         AppUiState(
-            serverBaseUrl = secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL,
+            serverBaseUrl = if (AppBuildConfig.ALLOW_SERVER_CONFIG) {
+                secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL
+            } else {
+                ApiClient.DEFAULT_BASE_URL
+            },
+            savedCircles = loadInitialSavedCircles(),
             emergencyContacts = loadInitialEmergencyContacts(),
         ),
     )
@@ -165,6 +175,24 @@ class SafetyRepository(
             )
         }
 
+        var migratedCircles = _uiState.value.savedCircles
+        if (sessionRow != null && migratedCircles.none { it.circleId == sessionRow.circle_id }) {
+            val token = secureStorage.getAuthToken()
+            if (!token.isNullOrBlank()) {
+                migratedCircles = migratedCircles.upsertCircleAccount(
+                    SavedCircleAccount(
+                        circleId = sessionRow.circle_id,
+                        circleName = sessionRow.circle_name,
+                        memberId = sessionRow.member_id,
+                        displayName = sessionRow.display_name,
+                        role = sessionRow.role,
+                        authToken = token,
+                    ),
+                )
+                saveSavedCircles(migratedCircles)
+            }
+        }
+
         _uiState.update { state ->
             state.copy(
                 session = sessionRow?.let {
@@ -176,6 +204,7 @@ class SafetyRepository(
                         role = it.role,
                     )
                 },
+                savedCircles = migratedCircles,
                 preferences = sessionRow?.let {
                     AppPreferences(
                         accessibleMode = it.accessible_mode != 0L,
@@ -246,6 +275,7 @@ class SafetyRepository(
     }
 
     fun updateServerUrl(rawUrl: String) {
+        if (!AppBuildConfig.ALLOW_SERVER_CONFIG) return
         val trimmed = rawUrl.trim().ifEmpty { ApiClient.DEFAULT_BASE_URL }
         val normalized = if (trimmed.endsWith("/")) trimmed else "$trimmed/"
         secureStorage.saveServerUrl(normalized)
@@ -278,6 +308,10 @@ class SafetyRepository(
     }
 
     fun createCircle(circleName: String, displayName: String) {
+        if (_uiState.value.session != null && stateMachine.state.shouldTrackLocation) {
+            _uiState.update { it.copy(errorMessage = "Finalizá el viaje o SOS activo antes de cambiar de círculo") }
+            return
+        }
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
             runCatching {
@@ -301,6 +335,10 @@ class SafetyRepository(
     }
 
     fun joinCircle(inviteCode: String, displayName: String) {
+        if (_uiState.value.session != null && stateMachine.state.shouldTrackLocation) {
+            _uiState.update { it.copy(errorMessage = "Finalizá el viaje o SOS activo antes de cambiar de círculo") }
+            return
+        }
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
             runCatching {
@@ -325,6 +363,19 @@ class SafetyRepository(
 
     private fun persistAuthSession(auth: AuthSessionDto) {
         secureStorage.saveAuthToken(auth.authToken)
+        val account = SavedCircleAccount(
+            circleId = auth.circleId,
+            circleName = auth.circleName,
+            memberId = auth.memberId,
+            displayName = auth.displayName,
+            role = auth.role,
+            authToken = auth.authToken,
+        )
+        val updatedCircles = _uiState.value.savedCircles.upsertCircleAccount(account)
+        saveSavedCircles(updatedCircles)
+        queries.clearPlaces()
+        queries.clearActiveTrip()
+        stateMachine.dispatch(SafetyEvent.CancelTrip)
         val prefs = _uiState.value.preferences
         queries.upsertSession(
             circle_id = auth.circleId,
@@ -344,7 +395,87 @@ class SafetyRepository(
                     displayName = auth.displayName,
                     role = auth.role,
                 ),
+                savedCircles = updatedCircles,
+                circle = null,
+                places = emptyList(),
+                circleTrips = emptyList(),
+                lastExternalLink = null,
+                safetyState = stateMachine.state,
             )
+        }
+    }
+
+    fun switchCircle(circleId: String) {
+        if (stateMachine.state.shouldTrackLocation) {
+            _uiState.update { it.copy(errorMessage = "Finalizá el viaje o SOS activo antes de cambiar de círculo") }
+            return
+        }
+        val target = _uiState.value.savedCircles.firstOrNull { it.circleId == circleId } ?: return
+        if (_uiState.value.session?.circleId == circleId) {
+            refreshCircle()
+            return
+        }
+        secureStorage.saveAuthToken(target.authToken)
+        queries.clearPlaces()
+        queries.clearActiveTrip()
+        stateMachine.dispatch(SafetyEvent.CancelTrip)
+        val prefs = _uiState.value.preferences
+        queries.upsertSession(
+            circle_id = target.circleId,
+            circle_name = target.circleName,
+            member_id = target.memberId,
+            display_name = target.displayName,
+            role = target.role,
+            accessible_mode = if (prefs.accessibleMode) 1L else 0L,
+            sound_enabled = if (prefs.soundEnabled) 1L else 0L,
+        )
+        _uiState.update {
+            it.copy(
+                session = SessionInfo(
+                    circleId = target.circleId,
+                    circleName = target.circleName,
+                    memberId = target.memberId,
+                    displayName = target.displayName,
+                    role = target.role,
+                ),
+                circle = null,
+                places = emptyList(),
+                circleTrips = emptyList(),
+                lastExternalLink = null,
+                safetyState = stateMachine.state,
+                isLoading = true,
+                errorMessage = null,
+                infoMessage = "Cambiaste a ${target.circleName}",
+            )
+        }
+        scope.launch {
+            syncAllInternal()
+            _uiState.update { it.copy(isLoading = false) }
+        }
+    }
+
+    fun leaveLocalCircle(circleId: String) {
+        val isActive = _uiState.value.session?.circleId == circleId
+        if (isActive && stateMachine.state.shouldTrackLocation) {
+            _uiState.update { it.copy(errorMessage = "Finalizá el viaje o SOS activo antes de salir del círculo") }
+            return
+        }
+        val updated = _uiState.value.savedCircles.removeCircleAccount(circleId)
+        saveSavedCircles(updated)
+        if (updated.isEmpty()) {
+            logout()
+            return
+        }
+        if (isActive) {
+            _uiState.update { it.copy(savedCircles = updated) }
+            switchCircle(updated.first().circleId)
+        } else {
+            _uiState.update {
+                it.copy(
+                    savedCircles = updated,
+                    infoMessage = "Círculo quitado de este dispositivo",
+                )
+            }
         }
     }
 
@@ -740,6 +871,16 @@ class SafetyRepository(
                 )
             }
         }
+    }
+
+    private fun loadInitialSavedCircles(): List<SavedCircleAccount> {
+        val rawJson = secureStorage.getSavedCirclesJson() ?: return emptyList()
+        return runCatching { json.decodeFromString<List<SavedCircleAccount>>(rawJson) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun saveSavedCircles(circles: List<SavedCircleAccount>) {
+        secureStorage.saveSavedCirclesJson(json.encodeToString(circles))
     }
 
     private fun loadInitialEmergencyContacts(): List<EmergencyContact> {

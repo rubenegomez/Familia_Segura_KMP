@@ -13,4 +13,5 @@ Esta política aplica a **Familia Segura** y al resto de las aplicaciones del ec
 ## 2. Versiones Oficiales (Release)
 - **Identidad:** Nombre comercial limpio (ej. `Familia Segura`) y versión estable.
 - **Con publicidad:** `IS_BETA = false` (`ADS_ENABLED = true`), habilitando los slots publicitarios estándar (AdMob / Unity Ads según plataforma) y la pantalla completa **Acerca de** con créditos, soporte, enlaces legales y licencias.
+- **Servidor bloqueado y oculto:** La configuración manual de URL de servidor solo está habilitada en Beta (`ALLOW_SERVER_CONFIG = IS_BETA`). En Release oficial queda completamente oculta en Onboarding y Ajustes, fijada a la URL de producción para evitar errores de usuario.
 - **Distribución pública:** Publicada y visible en `https://ellocodelpedal.duckdns.org/` (tarjetas de `index.html`, página dedicada y modales QR).

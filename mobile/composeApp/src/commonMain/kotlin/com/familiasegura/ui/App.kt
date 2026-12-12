@@ -323,6 +323,18 @@ fun App() {
                                 onRemoveMember = { memberId ->
                                     repository.removeCircleMember(memberId)
                                 },
+                                onSwitchCircle = { circleId ->
+                                    repository.switchCircle(circleId)
+                                },
+                                onCreateAnotherCircle = { circleName, displayName ->
+                                    repository.createCircle(circleName, displayName)
+                                },
+                                onJoinAnotherCircle = { code, displayName ->
+                                    repository.joinCircle(code, displayName)
+                                },
+                                onLeaveLocalCircle = { circleId ->
+                                    repository.leaveLocalCircle(circleId)
+                                },
                                 onShareWhatsApp = { phoneDigits, msg ->
                                     repository.shareTextToPhoneOnWhatsApp(phoneDigits, msg)
                                 },

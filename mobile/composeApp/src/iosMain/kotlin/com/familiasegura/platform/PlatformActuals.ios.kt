@@ -88,11 +88,19 @@ private class IosSecureStorage : SecureStorage {
     override fun getEmergencyContactsJson(): String? =
         defaults.stringForKey("familia_segura_emergency_contacts_json")
 
+    override fun saveSavedCirclesJson(json: String) {
+        defaults.setObject(json, forKey = "familia_segura_saved_circles_json")
+    }
+
+    override fun getSavedCirclesJson(): String? =
+        defaults.stringForKey("familia_segura_saved_circles_json")
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
         defaults.removeObjectForKey("familia_segura_emergency_name")
         defaults.removeObjectForKey("familia_segura_emergency_phone")
         defaults.removeObjectForKey("familia_segura_emergency_contacts_json")
+        defaults.removeObjectForKey("familia_segura_saved_circles_json")
     }
 }
 

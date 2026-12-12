@@ -178,6 +178,22 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
     override fun getEmergencyContactsJson(): String? =
         prefs.getString(KEY_EMERGENCY_CONTACTS_JSON, null)
 
+    override fun saveSavedCirclesJson(json: String) {
+        val encoded = runCatching { encryptWithKeystore(json) }.getOrElse {
+            Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        }
+        prefs.edit().putString(KEY_SAVED_CIRCLES_JSON, encoded).apply()
+    }
+
+    override fun getSavedCirclesJson(): String? {
+        val stored = prefs.getString(KEY_SAVED_CIRCLES_JSON, null) ?: return null
+        return runCatching { decryptWithKeystore(stored) }.getOrElse {
+            runCatching {
+                String(Base64.decode(stored, Base64.NO_WRAP), Charsets.UTF_8)
+            }.getOrNull()
+        }
+    }
+
     override fun clear() {
         val currentUrl = getServerUrl()
         prefs.edit().clear().apply()
@@ -231,6 +247,7 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         private const val KEY_EMERGENCY_NAME = "emergency_name"
         private const val KEY_EMERGENCY_PHONE = "emergency_phone"
         private const val KEY_EMERGENCY_CONTACTS_JSON = "emergency_contacts_json"
+        private const val KEY_SAVED_CIRCLES_JSON = "saved_circles_json_enc"
     }
 }
 

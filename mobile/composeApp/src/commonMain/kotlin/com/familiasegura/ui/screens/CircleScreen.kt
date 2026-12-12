@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -51,6 +52,10 @@ fun CircleScreen(
     onRotateCode: () -> Unit,
     onCreateExternalContact: (displayName: String, channelType: String) -> Unit,
     onRemoveMember: (memberId: String) -> Unit,
+    onSwitchCircle: (circleId: String) -> Unit,
+    onCreateAnotherCircle: (circleName: String, displayName: String) -> Unit,
+    onJoinAnotherCircle: (inviteCode: String, displayName: String) -> Unit,
+    onLeaveLocalCircle: (circleId: String) -> Unit,
     onShareWhatsApp: (phoneDigits: String?, message: String) -> Unit,
     onRefreshCircle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -65,6 +70,110 @@ fun CircleScreen(
     var selectedChannel by remember { mutableStateOf("WEB_PUSH") }
     var copiedFeedback by remember { mutableStateOf<String?>(null) }
     var memberPendingDelete by remember { mutableStateOf<MemberDto?>(null) }
+    var circlePendingLeave by remember { mutableStateOf<com.familiasegura.domain.model.SavedCircleAccount?>(null) }
+    var showAddCircleDialog by remember { mutableStateOf(false) }
+
+    if (circlePendingLeave != null) {
+        val targetCircle = circlePendingLeave!!
+        AlertDialog(
+            onDismissRequest = { circlePendingLeave = null },
+            title = { Text("Salir de este círculo en el dispositivo") },
+            text = { Text("Se quitará ${targetCircle.circleName} de esta lista local. Tus otros círculos siguen activos.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        circlePendingLeave = null
+                        onLeaveLocalCircle(targetCircle.circleId)
+                    },
+                ) {
+                    Text("Quitar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { circlePendingLeave = null }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+
+    if (showAddCircleDialog) {
+        var createNewMode by remember { mutableStateOf(true) }
+        var newCircleName by remember { mutableStateOf("") }
+        var newInviteCode by remember { mutableStateOf("") }
+        var newDisplayName by remember { mutableStateOf(state.session?.displayName.orEmpty()) }
+
+        AlertDialog(
+            onDismissRequest = { showAddCircleDialog = false },
+            title = { Text("Agregar otro círculo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = createNewMode,
+                            onClick = { createNewMode = true },
+                            label = { Text("Crear") },
+                        )
+                        FilterChip(
+                            selected = !createNewMode,
+                            onClick = { createNewMode = false },
+                            label = { Text("Unirme con código") },
+                        )
+                    }
+                    if (createNewMode) {
+                        OutlinedTextField(
+                            value = newCircleName,
+                            onValueChange = { newCircleName = it },
+                            label = { Text("Nombre del nuevo círculo") },
+                            placeholder = { Text("Ej: Trabajo / Amigos") },
+                            colors = familiaTextFieldColors(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = newInviteCode,
+                            onValueChange = { newInviteCode = it.uppercase().take(6) },
+                            label = { Text("Código de invitación (6 caracteres)") },
+                            placeholder = { Text("Ej: A7K9M2") },
+                            colors = familiaTextFieldColors(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = newDisplayName,
+                        onValueChange = { newDisplayName = it },
+                        label = { Text("Tu nombre en este círculo") },
+                        colors = familiaTextFieldColors(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newDisplayName.isNotBlank() &&
+                        (if (createNewMode) newCircleName.isNotBlank() else newInviteCode.trim().length == 6),
+                    onClick = {
+                        showAddCircleDialog = false
+                        if (createNewMode) {
+                            onCreateAnotherCircle(newCircleName, newDisplayName)
+                        } else {
+                            onJoinAnotherCircle(newInviteCode, newDisplayName)
+                        }
+                    },
+                ) {
+                    Text(if (createNewMode) "Crear círculo" else "Unirme")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddCircleDialog = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
 
     if (memberPendingDelete != null) {
         val target = memberPendingDelete!!
@@ -96,6 +205,67 @@ fun CircleScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Mis círculos (${state.savedCircles.size})", style = MaterialTheme.typography.titleLarge)
+                state.savedCircles.forEach { account ->
+                    val isCurrent = account.circleId == state.session?.circleId
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(account.circleName, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Tu nombre: ${account.displayName} · ${account.role}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isCurrent) {
+                                    Text(
+                                        "Activo",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                    )
+                                } else {
+                                    TextButton(onClick = { onSwitchCircle(account.circleId) }) {
+                                        Text("Usar")
+                                    }
+                                }
+                                if (state.savedCircles.size > 1) {
+                                    TextButton(onClick = { circlePendingLeave = account }) {
+                                        Text("Quitar", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { showAddCircleDialog = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Crear o unir otro círculo")
+                }
+            }
+        }
+
         val circle = state.circle
         if (state.emergencyContacts.isEmpty()) {
             Card(

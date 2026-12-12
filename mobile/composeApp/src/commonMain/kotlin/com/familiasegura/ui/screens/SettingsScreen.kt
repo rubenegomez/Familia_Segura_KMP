@@ -207,43 +207,64 @@ fun SettingsScreen(
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Servidor y sincronización", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
-                    value = serverUrlDraft,
-                    onValueChange = { serverUrlDraft = it },
-                    label = { Text("URL base API (/api/familia/)") },
-                    colors = familiaTextFieldColors(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onSaveServerUrl(serverUrlDraft) }) {
-                        Text("Guardar")
-                    }
-                    OutlinedButton(onClick = {
-                        onSaveServerUrl(serverUrlDraft)
-                        onTestHealth()
-                    }) {
-                        Text("Probar /health")
-                    }
-                }
-                if (state.healthSummary != null) {
-                    Text(state.healthSummary, style = MaterialTheme.typography.bodyMedium)
-                }
-                Text(
-                    "Eventos en cola offline: ${state.pendingOutboxCount}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(
-                    onClick = onFlushOutbox,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+        if (AppBuildConfig.ALLOW_SERVER_CONFIG) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Sincronizar cola offline ahora")
+                    Text("Servidor y sincronización", style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(
+                        value = serverUrlDraft,
+                        onValueChange = { serverUrlDraft = it },
+                        label = { Text("URL base API (/api/familia/)") },
+                        colors = familiaTextFieldColors(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onSaveServerUrl(serverUrlDraft) }) {
+                            Text("Guardar")
+                        }
+                        OutlinedButton(onClick = {
+                            onSaveServerUrl(serverUrlDraft)
+                            onTestHealth()
+                        }) {
+                            Text("Probar /health")
+                        }
+                    }
+                    if (state.healthSummary != null) {
+                        Text(state.healthSummary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(
+                        "Eventos en cola offline: ${state.pendingOutboxCount}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(
+                        onClick = onFlushOutbox,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                    ) {
+                        Text("Sincronizar cola offline ahora")
+                    }
+                }
+            }
+        } else if (state.pendingOutboxCount > 0) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Sincronización", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Eventos pendientes por enviar: ${state.pendingOutboxCount}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(
+                        onClick = onFlushOutbox,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                    ) {
+                        Text("Sincronizar pendientes ahora")
+                    }
                 }
             }
         }
