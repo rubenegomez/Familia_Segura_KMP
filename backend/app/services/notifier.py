@@ -93,17 +93,9 @@ class FcmChannel(NotificationChannel):
                     credentials.Certificate(self.settings.firebase_credentials_path)
                 )
 
-            channel_id = "familia_segura_sos" if payload.is_critical else "familia_segura_alerts"
             msg = messaging.Message(
                 token=channel.destination,
-                notification=messaging.Notification(title=payload.title, body=payload.body),
-                android=messaging.AndroidConfig(
-                    priority="high",
-                    notification=messaging.AndroidNotification(
-                        channel_id=channel_id,
-                        default_sound=True,
-                    ),
-                ),
+                android=messaging.AndroidConfig(priority="high"),
                 data={
                     "event_type": payload.event_type,
                     "title": payload.title,

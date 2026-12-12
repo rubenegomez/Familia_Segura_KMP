@@ -198,6 +198,9 @@ class SafetyRepository(
         }
 
         var migratedCircles = _uiState.value.savedCircles
+        if (sessionRow != null) {
+            secureStorage.saveSoundEnabled(sessionRow.sound_enabled != 0L)
+        }
         if (sessionRow != null && migratedCircles.none { it.circleId == sessionRow.circle_id }) {
             val token = secureStorage.getAuthToken()
             if (!token.isNullOrBlank()) {
@@ -1005,6 +1008,7 @@ class SafetyRepository(
                 accessible_mode = if (updated.accessibleMode) 1L else 0L,
                 sound_enabled = if (updated.soundEnabled) 1L else 0L,
             )
+            secureStorage.saveSoundEnabled(updated.soundEnabled)
             scope.launch {
                 runCatching {
                     api.updateMyDevice(UpdateDeviceDto(soundEnabled = updated.soundEnabled))

@@ -136,6 +136,8 @@ interface SecureStorage {
     fun getEmergencyContactsJson(): String?
     fun saveSavedCirclesJson(json: String)
     fun getSavedCirclesJson(): String?
+    fun saveSoundEnabled(enabled: Boolean)
+    fun isSoundEnabled(): Boolean
     fun clear()
 }
 

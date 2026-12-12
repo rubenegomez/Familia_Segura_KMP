@@ -2,6 +2,7 @@ package com.familiasegura.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,7 +14,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.familiasegura.domain.model.extractInviteCode
 import com.familiasegura.platform.AndroidPlatformHolder
+import com.familiasegura.platform.AndroidVoiceAnnouncer
 import com.familiasegura.platform.InviteDeepLinkBridge
+import com.familiasegura.platform.NOTIFICATION_ID_SOS
 import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.PickedContact
 import com.familiasegura.platform.SosLaunchBridge
@@ -116,6 +119,8 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("open_notifications", false) == true ||
             intent?.hasExtra("event_type") == true
         ) {
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_SOS)
+            AndroidVoiceAnnouncer.stop()
             NotificationBridge.requestOpenNotifications()
         }
         val dataUri = intent?.data?.toString()

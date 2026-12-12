@@ -1,5 +1,7 @@
 package com.familiasegura.app
 
+import com.familiasegura.platform.AndroidPlatformHolder
+import com.familiasegura.platform.AndroidVoiceAnnouncer
 import com.familiasegura.platform.IncomingPushNotice
 import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.showLocalStatusBarNotification
@@ -15,6 +17,7 @@ class FamiliaFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        AndroidPlatformHolder.init(applicationContext)
         val data = message.data
         val title = message.notification?.title
             ?: data["title"]
@@ -32,6 +35,16 @@ class FamiliaFirebaseMessagingService : FirebaseMessagingService() {
         showLocalStatusBarNotification(
             title = title,
             body = body.ifBlank { title },
+            isCritical = isCritical,
+        )
+        val spoken = if (isCritical) {
+            "Atención. $title"
+        } else {
+            "Familia Segura. $title"
+        }
+        AndroidVoiceAnnouncer.speak(
+            context = applicationContext,
+            text = spoken,
             isCritical = isCritical,
         )
         NotificationBridge.emitIncomingPush(

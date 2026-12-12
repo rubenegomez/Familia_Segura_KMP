@@ -1,8 +1,9 @@
 import html
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,8 +13,10 @@ from app.models import Member, MemberChannel
 from app.schemas import WebPushSubscribeRequest
 
 router = APIRouter(tags=["webpush"])
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 SERVICE_WORKER_JS = """
+// sw-v2
 self.addEventListener('push', function(event) {
   let data = { title: 'Familia Segura', body: 'Nueva alerta familiar', is_critical: false };
   if (event.data) {
@@ -25,7 +28,11 @@ self.addEventListener('push', function(event) {
   }
   const options = {
     body: data.body,
-    vibrate: data.is_critical ? [300, 100, 300, 100, 500] : [150, 75, 150],
+    icon: '/familia/icon-192.png',
+    badge: '/familia/badge-72.png',
+    tag: data.is_critical ? 'familia-sos' : 'familia-viaje',
+    renotify: true,
+    vibrate: data.is_critical ? [500, 150, 500, 150, 500, 150, 500] : [180, 100, 180],
     requireInteraction: Boolean(data.is_critical),
     data: { map_url: data.map_url || null }
   };
@@ -45,6 +52,16 @@ self.addEventListener('notificationclick', function(event) {
 @router.get("/familia/sw.js")
 def get_service_worker() -> Response:
     return Response(content=SERVICE_WORKER_JS, media_type="application/javascript")
+
+
+@router.get("/familia/icon-192.png")
+def get_webpush_icon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "icon-192.png", media_type="image/png")
+
+
+@router.get("/familia/badge-72.png")
+def get_webpush_badge() -> FileResponse:
+    return FileResponse(STATIC_DIR / "badge-72.png", media_type="image/png")
 
 
 @router.get("/familia/join/{link_token}", response_class=HTMLResponse)

@@ -613,3 +613,19 @@ def test_render_invite_join_page(harness: ApiHarness) -> None:
     assert "A7K9M2" in r.text
     assert "familiasegura://join/A7K9M2" in r.text
     assert "Copiar código" in r.text
+
+
+def test_webpush_icon_badge_and_sw(harness: ApiHarness) -> None:
+    c = harness.client
+    r_sw = c.get("/familia/sw.js")
+    assert r_sw.status_code == 200
+    assert "/familia/icon-192.png" in r_sw.text
+    assert "/familia/badge-72.png" in r_sw.text
+
+    r_icon = c.get("/familia/icon-192.png")
+    assert r_icon.status_code == 200
+    assert r_icon.headers["content-type"].startswith("image/png")
+
+    r_badge = c.get("/familia/badge-72.png")
+    assert r_badge.status_code == 200
+    assert r_badge.headers["content-type"].startswith("image/png")

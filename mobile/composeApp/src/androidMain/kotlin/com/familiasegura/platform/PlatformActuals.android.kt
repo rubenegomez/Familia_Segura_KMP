@@ -2,12 +2,14 @@ package com.familiasegura.platform
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -41,6 +43,8 @@ import androidx.core.content.ContextCompat
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.familiasegura.app.MainActivity
+import com.familiasegura.app.R
+import com.familiasegura.app.SosAlarmDismissReceiver
 import com.familiasegura.data.local.db.FamiliaSeguraDb
 import com.familiasegura.domain.model.GeoPoint
 import com.google.android.gms.location.Geofence
@@ -94,23 +98,47 @@ actual fun requestRuntimePermissions() {
     AndroidPlatformHolder.onRequestRuntimePermissions?.invoke()
 }
 
-private const val CHANNEL_ALERTS = "familia_segura_alerts"
-private const val CHANNEL_SOS = "familia_segura_sos"
+private const val CHANNEL_ALERTS = "familia_segura_alerts_v2"
+private const val CHANNEL_SOS = "familia_segura_sos_v2"
+const val NOTIFICATION_ID_SOS = 9110
 
 private fun ensureNotificationChannels(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching {
+            manager.deleteNotificationChannel("familia_segura_alerts")
+            manager.deleteNotificationChannel("familia_segura_sos")
+        }
+
+        val travelSoundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.viaje_chime}")
+        val travelAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         val normal = NotificationChannel(
             CHANNEL_ALERTS,
-            "Avisos del círculo",
-            NotificationManager.IMPORTANCE_HIGH,
-        )
-        val sos = NotificationChannel(
-            CHANNEL_SOS,
-            "Alertas críticas SOS / ETA",
+            "Avisos de viaje y llegada",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
+            setSound(travelSoundUri, travelAttrs)
             enableVibration(true)
+            vibrationPattern = longArrayOf(0L, 180L, 90L, 180L)
+        }
+
+        val sosSoundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.sos_siren}")
+        val sosAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val sos = NotificationChannel(
+            CHANNEL_SOS,
+            "Alarma crítica SOS y ETA vencido",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            setSound(sosSoundUri, sosAttrs)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0L, 500L, 150L, 500L, 150L, 500L, 150L, 500L)
+            setBypassDnd(true)
         }
         manager.createNotificationChannel(normal)
         manager.createNotificationChannel(sos)
@@ -154,20 +182,51 @@ actual fun showLocalStatusBarNotification(
         openIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    val notification = NotificationCompat.Builder(context, channelId)
-        .setSmallIcon(
-            if (isCritical) android.R.drawable.ic_dialog_alert else android.R.drawable.ic_dialog_info,
-        )
+    val largeIcon = runCatching {
+        BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+    }.getOrNull()
+
+    val builder = NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(R.drawable.ic_stat_familia)
+        .apply {
+            if (largeIcon != null) setLargeIcon(largeIcon)
+        }
         .setContentTitle(title)
         .setContentText(body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-        .setPriority(if (isCritical) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
-        .setAutoCancel(true)
+        .setAutoCancel(!isCritical)
         .setContentIntent(pendingIntent)
-        .build()
+
+    if (isCritical) {
+        val dismissIntent = Intent(context, SosAlarmDismissReceiver::class.java)
+        val dismissPending = PendingIntent.getBroadcast(
+            context,
+            NOTIFICATION_ID_SOS,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        builder
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Detener alarma",
+                dismissPending,
+            )
+    } else {
+        builder
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+    }
+
+    val notification = builder.build()
+    if (isCritical) {
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+    }
 
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    val id = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+    val id = if (isCritical) NOTIFICATION_ID_SOS else (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
     manager.notify(id, notification)
 }
 
@@ -278,6 +337,12 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         }
     }
 
+    override fun saveSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+    }
+
+    override fun isSoundEnabled(): Boolean = prefs.getBoolean(KEY_SOUND_ENABLED, true)
+
     override fun clear() {
         val currentUrl = getServerUrl()
         prefs.edit().clear().apply()
@@ -332,6 +397,7 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         private const val KEY_EMERGENCY_PHONE = "emergency_phone"
         private const val KEY_EMERGENCY_CONTACTS_JSON = "emergency_contacts_json"
         private const val KEY_SAVED_CIRCLES_JSON = "saved_circles_json_enc"
+        private const val KEY_SOUND_ENABLED = "sound_enabled_pref"
     }
 }
 

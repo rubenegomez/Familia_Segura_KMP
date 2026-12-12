@@ -95,6 +95,15 @@ private class IosSecureStorage : SecureStorage {
     override fun getSavedCirclesJson(): String? =
         defaults.stringForKey("familia_segura_saved_circles_json")
 
+    override fun saveSoundEnabled(enabled: Boolean) {
+        defaults.setBool(enabled, forKey = "familia_segura_sound_enabled")
+    }
+
+    override fun isSoundEnabled(): Boolean {
+        return if (defaults.objectForKey("familia_segura_sound_enabled") == null) true
+        else defaults.boolForKey("familia_segura_sound_enabled")
+    }
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
         defaults.removeObjectForKey("familia_segura_emergency_name")
