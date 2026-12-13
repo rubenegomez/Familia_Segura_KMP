@@ -56,7 +56,7 @@ def resolve_target_channels(
         )
     if not target_member_ids:
         return []
-    return list(
+    channels = list(
         db.scalars(
             select(MemberChannel).where(
                 MemberChannel.member_id.in_(target_member_ids),
@@ -65,6 +65,14 @@ def resolve_target_channels(
             )
         )
     )
+    deduped: list[MemberChannel] = []
+    seen_targets: set[tuple[str, str]] = set()
+    for ch in channels:
+        key = (ch.channel_type, ch.destination or "")
+        if key not in seen_targets:
+            seen_targets.add(key)
+            deduped.append(ch)
+    return deduped
 
 
 class NotificationChannel(ABC):

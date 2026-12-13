@@ -89,9 +89,25 @@ android {
         versionName = "0.1.0-beta"
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("LOCOPEDAL_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("LOCOPEDAL_STORE_PASS")
+                keyAlias = System.getenv("LOCOPEDAL_KEY_ALIAS")
+                keyPassword = System.getenv("LOCOPEDAL_KEY_PASS")
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            val relSigning = signingConfigs.getByName("release")
+            if (relSigning.storeFile?.exists() == true) {
+                signingConfig = relSigning
+            }
         }
     }
 

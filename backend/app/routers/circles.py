@@ -49,13 +49,17 @@ def _allocate_unique_invite_code(db: Session) -> str:
 
 
 def _upsert_fcm_channel(db: Session, member_id: str, fcm_token: str) -> None:
-    existing = db.scalar(
-        select(MemberChannel).where(
-            MemberChannel.member_id == member_id,
-            MemberChannel.channel_type == "FCM",
+    rows = list(
+        db.scalars(
+            select(MemberChannel)
+            .where(
+                MemberChannel.member_id == member_id,
+                MemberChannel.channel_type == "FCM",
+            )
+            .order_by(MemberChannel.created_at.asc())
         )
     )
-    if existing is None:
+    if not rows:
         db.add(
             MemberChannel(
                 member_id=member_id,
@@ -64,9 +68,11 @@ def _upsert_fcm_channel(db: Session, member_id: str, fcm_token: str) -> None:
                 enabled=True,
             )
         )
-    else:
-        existing.destination = fcm_token
-        existing.enabled = True
+        return
+    rows[0].destination = fcm_token
+    rows[0].enabled = True
+    for dup in rows[1:]:
+        db.delete(dup)
 
 
 @router.post("/circles", response_model=AuthSessionResponse, status_code=status.HTTP_201_CREATED)

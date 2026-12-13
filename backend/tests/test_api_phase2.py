@@ -629,3 +629,45 @@ def test_webpush_icon_badge_and_sw(harness: ApiHarness) -> None:
     r_badge = c.get("/familia/badge-72.png")
     assert r_badge.status_code == 200
     assert r_badge.headers["content-type"].startswith("image/png")
+
+
+def test_fcm_channels_are_deduplicated_on_upsert_and_dispatch(harness: ApiHarness) -> None:
+    c = harness.client
+    admin = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Familia", "display_name": "Rubén", "fcm_token": "tok-admin"},
+    ).json()
+    member = c.post(
+        "/api/familia/circles/join",
+        json={"invite_code": admin["invite_code"], "display_name": "Otro", "fcm_token": "tok-shared"},
+    ).json()
+
+    # Inyectar un canal FCM duplicado legado para verificar deduplicación al actualizar y al despachar
+    with harness.session_factory() as db:
+        db.add(
+            MemberChannel(
+                member_id=member["member_id"],
+                channel_type="FCM",
+                destination="tok-shared",
+                enabled=True,
+            )
+        )
+        db.commit()
+
+    r_sos = c.post(
+        "/api/familia/sos/trigger",
+        headers=_auth_header(admin["auth_token"]),
+        json={"lat": -34.6, "lng": -58.38},
+    )
+    assert r_sos.status_code == 201
+    assert len([d for d in harness.fcm.deliveries if d[1] == "tok-shared"]) == 1
+
+    # Al actualizar token, se limpia la fila duplicada en DB
+    r_patch = c.patch(
+        "/api/familia/members/me/device",
+        headers=_auth_header(member["auth_token"]),
+        json={"fcm_token": "tok-nuevo"},
+    )
+    assert r_patch.status_code == 200
+    fcm_channels = [ch for ch in r_patch.json()["channels"] if ch["channel_type"] == "FCM"]
+    assert len(fcm_channels) == 1

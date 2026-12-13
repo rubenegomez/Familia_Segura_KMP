@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>FAMILIA SEGURA BETA - Tranquilidad familiar sin rastreo continuo</title>
+    <link rel="icon" type="image/jpeg" href="/img/familia/logo_app.jpg">
+    <link rel="apple-touch-icon" href="/img/familia/logo_app.jpg">
+    <meta name="theme-color" content="#0F6E56">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #10B981;
+            --primary-dark: #0F6E56;
+            --primary-glow: rgba(16, 185, 129, 0.35);
+            --accent: #38BDF8;
+            --sos: #EF4444;
+            --amber: #F59E0B;
+            --bg: #08090A;
+            --card-bg: rgba(18, 24, 28, 0.88);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --text: #ffffff;
+            --text-muted: #94a3b8;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: radial-gradient(circle at 50% -10%, #0b3b2e 0%, #08090a 65%);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+            padding-bottom: 60px;
+        }
+
+        header {
+            padding: 1.1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: rgba(8, 9, 10, 0.88);
+            backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .logo-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: #fff;
+        }
+
+        .logo-img {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            border: 1.5px solid var(--primary);
+            object-fit: cover;
+        }
+
+        .logo-title {
+            font-size: 1.3rem;
+            font-weight: 900;
+            letter-spacing: -0.4px;
+        }
+
+        .logo-title span { color: var(--primary); }
+
+        .container {
+            max-width: 1140px;
+            margin: 0 auto;
+            padding: 2.2rem 1.5rem;
+        }
+
+        .invite-strip {
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            color: #a7f3d0;
+            border-radius: 16px;
+            padding: 0.9rem 1.2rem;
+            margin-bottom: 2rem;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 0.95rem;
+        }
+
+        .hero-banner {
+            background: var(--card-bg);
+            border: 1.5px solid rgba(16, 185, 129, 0.35);
+            border-radius: 30px;
+            padding: 2.8rem 2.4rem;
+            display: grid;
+            grid-template-columns: 270px 1fr;
+            gap: 2.8rem;
+            align-items: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+            margin-bottom: 3rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero-banner::before {
+            content: '';
+            position: absolute;
+            top: -50px;
+            right: -50px;
+            width: 260px;
+            height: 260px;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, transparent 70%);
+            z-index: 0;
+        }
+
+        .hero-img-wrap {
+            text-align: center;
+            position: relative;
+            z-index: 1;
+        }
+
+        .hero-img {
+            width: 100%;
+            max-width: 255px;
+            border-radius: 22px;
+            border: 3px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.7);
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+
+        .hero-img:hover { transform: scale(1.03); }
+
+        .badge-ver {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(245, 158, 11, 0.16);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            padding: 5px 14px;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 900;
+            line-height: 1.15;
+            margin-bottom: 1rem;
+        }
+
+        .hero-desc {
+            color: #cbd5e1;
+            font-size: 1.04rem;
+            line-height: 1.65;
+            margin-bottom: 1.8rem;
+        }
+
+        .action-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            position: relative;
+            z-index: 1;
+        }
+
+        .btn-download {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(135deg, #10B981, #0F6E56);
+            color: #fff;
+            text-decoration: none;
+            padding: 0.85rem 1.5rem;
+            border-radius: 14px;
+            font-weight: 800;
+            font-size: 0.96rem;
+            box-shadow: 0 10px 24px var(--primary-glow);
+            transition: transform 0.2s;
+            border: none;
+            cursor: pointer;
+        }
+
+        .btn-download:hover { transform: translateY(-2px); }
+
+        .btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 0.85rem 1.3rem;
+            border-radius: 14px;
+            font-weight: 700;
+            font-size: 0.94rem;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background 0.2s;
+        }
+
+        .btn-secondary:hover { background: rgba(255, 255, 255, 0.15); }
+
+        .btn-whatsapp {
+            background: rgba(37, 211, 102, 0.16);
+            border-color: rgba(37, 211, 102, 0.45);
+            color: #86efac;
+        }
+
+        .app-meta-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 1rem;
+            margin-bottom: 3rem;
+        }
+
+        .meta-box {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            padding: 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .meta-icon {
+            font-size: 1.7rem;
+            color: var(--primary);
+        }
+
+        .meta-title {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .meta-desc {
+            font-size: 1rem;
+            font-weight: 800;
+            color: #fff;
+        }
+
+        .section-title {
+            font-size: 1.45rem;
+            font-weight: 900;
+            margin-bottom: 1.4rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 1.4rem;
+            margin-bottom: 3.5rem;
+        }
+
+        .gallery-item {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            overflow: hidden;
+            transition: transform 0.3s, border-color 0.3s;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+
+        .gallery-item:hover {
+            transform: translateY(-6px);
+            border-color: var(--primary);
+        }
+
+        .gallery-img {
+            width: 100%;
+            height: 390px;
+            object-fit: cover;
+            object-position: top;
+            display: block;
+        }
+
+        .gallery-caption {
+            padding: 0.85rem;
+            text-align: center;
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.45);
+            border-top: 1px solid var(--card-border);
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1.4rem;
+            margin-bottom: 3.2rem;
+        }
+
+        .feature-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 20px;
+            padding: 1.6rem;
+            transition: 0.3s;
+        }
+
+        .feature-card:hover {
+            border-color: var(--primary);
+            transform: translateY(-4px);
+        }
+
+        .feature-icon {
+            font-size: 1.9rem;
+            color: var(--primary);
+            margin-bottom: 12px;
+        }
+
+        .feature-h {
+            font-size: 1.12rem;
+            font-weight: 900;
+            margin-bottom: 8px;
+        }
+
+        .feature-p {
+            font-size: 0.92rem;
+            color: var(--text-muted);
+            line-height: 1.55;
+        }
+
+        .install-box {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 22px;
+            padding: 1.8rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .install-box ol {
+            margin-left: 1.25rem;
+            margin-top: 0.8rem;
+            color: #cbd5e1;
+            line-height: 1.75;
+        }
+
+        footer {
+            border-top: 1px solid var(--card-border);
+            padding: 2.5rem 1.5rem 1rem;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.86);
+            backdrop-filter: blur(8px);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .modal-box {
+            background: #0F172A;
+            border: 1.5px solid var(--primary);
+            border-radius: 24px;
+            padding: 2rem;
+            max-width: 420px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+        }
+
+        .modal-img-box {
+            max-width: 92vw;
+            max-height: 92vh;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .full-screen-img {
+            max-width: 100%;
+            max-height: 82vh;
+            border-radius: 18px;
+            border: 2px solid var(--primary);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9);
+        }
+
+        @media (max-width: 768px) {
+            .hero-banner {
+                grid-template-columns: 1fr;
+                padding: 2rem 1.4rem;
+                text-align: center;
+            }
+            .hero-img {
+                max-width: 220px;
+                margin: 0 auto;
+            }
+            .action-group { justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="/beta/familia-segura.html" class="logo-wrap">
+            <img src="/img/familia/logo_app.jpg" alt="Logo Familia Segura" class="logo-img">
+            <div class="logo-title">FAMILIA SEGURA <span>BETA</span></div>
+        </a>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <a href="/download/FamiliaSeguraBeta.apk" class="btn-download" style="padding: 0.55rem 1.15rem; font-size: 0.85rem;">
+                <i class="fa-solid fa-download"></i> Descargar APK Beta
+            </a>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="invite-strip">
+            <i class="fa-solid fa-envelope-open-text" style="font-size: 1.2rem; color: var(--primary);"></i>
+            <div>
+                <strong>Acceso Beta por invitación · Sin publicidad:</strong> esta edición de prueba se comparte únicamente mediante enlace directo antes de la publicación oficial.
+            </div>
+        </div>
+
+        <div class="hero-banner">
+            <div class="hero-img-wrap" onclick="openImageModal('/img/familia/viaje.jpeg')">
+                <img src="/img/familia/viaje.jpeg" alt="Pantalla principal Familia Segura Beta" class="hero-img">
+                <p style="font-size: 0.78rem; color: var(--text-muted); margin-top: 8px;">
+                    <i class="fa-solid fa-magnifying-glass-plus"></i> Tocar para ampliar captura
+                </p>
+            </div>
+
+            <div>
+                <div class="badge-ver">
+                    <i class="fa-solid fa-flask"></i> VERSIÓN 0.1.0-beta (BUILD 1) · SOLO INVITACIÓN
+                </div>
+                <h1>Tranquilidad familiar sin rastreo continuo 24/7</h1>
+                <p class="hero-desc">
+                    Avisá a tus seres queridos cuando salís hacia un destino y dejá que la app confirme automáticamente <strong>"Llegué bien"</strong> al entrar a tu lugar frecuente — incluso con la app cerrada. Para quienes no instalen la app, podés vincular <strong>Telegram</strong> o <strong>Web Push</strong> desde navegador en un toque, además de contar con un <strong>botón SOS silencioso</strong> y contactos de emergencia de tu agenda.
+                </p>
+
+                <div class="action-group">
+                    <a href="/download/FamiliaSeguraBeta.apk" class="btn-download">
+                        <i class="fa-solid fa-download"></i> Descargar APK Beta
+                    </a>
+                    <button onclick="showQrModal()" class="btn-secondary" type="button">
+                        <i class="fa-solid fa-qrcode"></i> Código QR
+                    </button>
+                    <a class="btn-secondary btn-whatsapp" target="_blank" rel="noopener"
+                       href="https://wa.me/?text=Te%20invito%20a%20probar%20FAMILIA%20SEGURA%20BETA%20(sin%20publicidad).%20Descargala%20desde%3A%20https%3A%2F%2Fellocodelpedal.duckdns.org%2Fbeta%2Ffamilia-segura.html">
+                        <i class="fa-brands fa-whatsapp"></i> Invitar por WhatsApp
+                    </a>
+                    <button onclick="copyInviteLink()" class="btn-secondary" type="button">
+                        <i class="fa-solid fa-link"></i> <span id="copyLabel">Copiar enlace</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="app-meta-strip">
+            <div class="meta-box">
+                <i class="fa-solid fa-user-shield meta-icon"></i>
+                <div>
+                    <div class="meta-title">Privacidad</div>
+                    <div class="meta-desc">GPS solo en viaje o SOS</div>
+                </div>
+            </div>
+            <div class="meta-box">
+                <i class="fa-solid fa-bell meta-icon" style="color: var(--accent);"></i>
+                <div>
+                    <div class="meta-title">Notificaciones</div>
+                    <div class="meta-desc">App (FCM + voz), Telegram y Web Push</div>
+                </div>
+            </div>
+            <div class="meta-box">
+                <i class="fa-solid fa-triangle-exclamation meta-icon" style="color: var(--sos);"></i>
+                <div>
+                    <div class="meta-title">Emergencia SOS</div>
+                    <div class="meta-desc">Silencioso, Widget y Alarma en círculo</div>
+                </div>
+            </div>
+            <div class="meta-box">
+                <i class="fa-solid fa-rectangle-ad meta-icon" style="color: var(--amber);"></i>
+                <div>
+                    <div class="meta-title">Edición Beta</div>
+                    <div class="meta-desc">Sin publicidad · Android 7+</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section-title">
+            <i class="fa-solid fa-mobile-screen-button" style="color: var(--primary);"></i> Capturas Reales de la Aplicación
+        </div>
+
+        <div class="gallery-grid">
+            <div class="gallery-item" onclick="openImageModal('/img/familia/viaje.jpeg')">
+                <img src="/img/familia/viaje.jpeg" alt="Configurar nuevo viaje" class="gallery-img">
+                <div class="gallery-caption">Configurar Nuevo Trayecto y ETA</div>
+            </div>
+            <div class="gallery-item" onclick="openImageModal('/img/familia/en_curso.jpeg')">
+                <img src="/img/familia/en_curso.jpeg" alt="Viaje en curso" class="gallery-img">
+                <div class="gallery-caption">Viaje en Curso y Permanencia</div>
+            </div>
+            <div class="gallery-item" onclick="openImageModal('/img/familia/llegada.jpeg')">
+                <img src="/img/familia/llegada.jpeg" alt="Aviso de llegada" class="gallery-img">
+                <div class="gallery-caption">Llegada Automática "¡Llegaste bien!"</div>
+            </div>
+            <div class="gallery-item" onclick="openImageModal('/img/familia/lugares.jpeg')">
+                <img src="/img/familia/lugares.jpeg" alt="Mapa de lugares frecuentes" class="gallery-img">
+                <div class="gallery-caption">Lugares Frecuentes en OpenFreeMap</div>
+            </div>
+            <div class="gallery-item" onclick="openImageModal('/img/familia/circulo.jpeg')">
+                <img src="/img/familia/circulo.jpeg" alt="Círculos e invitaciones" class="gallery-img">
+                <div class="gallery-caption">Múltiples Círculos e Invitaciones</div>
+            </div>
+            <div class="gallery-item" onclick="openImageModal('/img/familia/ajustes.jpeg')">
+                <img src="/img/familia/ajustes.jpeg" alt="Contactos SOS y Accesibilidad" class="gallery-img">
+                <div class="gallery-caption">Contactos SOS y Modo Accesible</div>
+            </div>
+        </div>
+
+        <div class="section-title">
+            <i class="fa-solid fa-shield-heart" style="color: var(--primary);"></i> Qué incluye esta Beta
+        </div>
+
+        <div class="features-grid">
+            <div class="feature-card">
+                <i class="fa-solid fa-lock feature-icon"></i>
+                <div class="feature-h">Sin Contraseñas ni Rastreo Continuo</div>
+                <div class="feature-p">Entrás creando un círculo o con un código de 6 caracteres. La ubicación corre únicamente mientras estás en viaje activo o en alerta SOS, y se borra al confirmar llegada.</div>
+            </div>
+            <div class="feature-card">
+                <i class="fa-solid fa-location-crosshairs feature-icon" style="color: var(--accent);"></i>
+                <div class="feature-h">Geocercas Reales en Segundo Plano</div>
+                <div class="feature-p">Detecta la llegada aunque cierres la app (con confirmación de permanencia de 2,5 min) y envía alerta automática si vence el tiempo estimado (ETA).</div>
+            </div>
+            <div class="feature-card">
+                <i class="fa-solid fa-bullhorn feature-icon" style="color: var(--sos);"></i>
+                <div class="feature-h">SOS Silencioso + Alarma en Receptores</div>
+                <div class="feature-p">Widget directo en pantalla con cuenta regresiva cancelable de 5 s. En quien pide ayuda es discreto; en el círculo suena sirena + aviso hablado con ubicación en el mapa.</div>
+            </div>
+            <div class="feature-card">
+                <i class="fa-solid fa-users feature-icon" style="color: var(--amber);"></i>
+                <div class="feature-h">Toda la Familia Conectada</div>
+                <div class="feature-p">Soporte para múltiples círculos en el mismo teléfono, contactos externos por Telegram (@FamiliaSeguraArBot) o Web Push sin instalar nada, y acceso directo a tu agenda.</div>
+            </div>
+        </div>
+
+        <div class="install-box">
+            <div class="section-title" style="margin-bottom: 0.4rem;">
+                <i class="fa-solid fa-circle-info" style="color: var(--primary);"></i> Cómo instalar la Beta en Android
+            </div>
+            <ol>
+                <li>Tocá <strong>Descargar APK Beta</strong> o escaneá el código QR desde tu teléfono.</li>
+                <li>Abrí el archivo descargado (<code>FamiliaSeguraBeta.apk</code>) y habilitá <em>Instalar apps desconocidas</em> si Android lo solicita.</li>
+                <li>Aceptá los permisos de <strong>Notificaciones</strong> y <strong>Ubicación ("Permitir siempre")</strong> para que la llegada automática funcione incluso con la pantalla apagada.</li>
+                <li>Creá tu círculo familiar o unite con el código de 6 caracteres que te enviaron.</li>
+            </ol>
+        </div>
+    </div>
+
+    <div id="qrModal" class="modal-overlay" onclick="closeQrModal()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3 style="color: var(--primary); margin-bottom: 0.5rem;">Escaneá con tu Celular</h3>
+            <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=https%3A%2F%2Fellocodelpedal.duckdns.org%2Fdownload%2FFamiliaSeguraBeta.apk"
+                 alt="QR Descarga Familia Segura Beta"
+                 style="width: 210px; height: 210px; margin: 1rem 0; border-radius: 12px; border: 4px solid white;">
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem;">
+                Descargá directo <strong>FAMILIA SEGURA BETA v0.1.0-beta</strong> sin pasar por la tienda.
+            </p>
+            <button onclick="closeQrModal()" class="btn-download" type="button" style="padding: 0.65rem 1.8rem;">Cerrar</button>
+        </div>
+    </div>
+
+    <div id="imgModal" class="modal-overlay" onclick="closeImgModal()">
+        <div class="modal-img-box" onclick="event.stopPropagation()">
+            <img id="fullImg" src="" alt="Captura Completa" class="full-screen-img">
+            <button onclick="closeImgModal()" class="btn-download" type="button" style="margin-top: 1rem; padding: 0.65rem 1.8rem;">Cerrar</button>
+        </div>
+    </div>
+
+    <footer>
+        <div style="font-weight: 800; font-size: 1.05rem; color: #fff; margin-bottom: 6px;">
+            El Loco del Pedal Studio
+        </div>
+        <p>© 2026 Rubén Ernesto Gómez &amp; Antigravity · Familia Segura Beta (Edición por invitación)</p>
+    </footer>
+
+    <script>
+        function showQrModal() { document.getElementById('qrModal').style.display = 'flex'; }
+        function closeQrModal() { document.getElementById('qrModal').style.display = 'none'; }
+        function openImageModal(src) {
+            document.getElementById('fullImg').src = src;
+            document.getElementById('imgModal').style.display = 'flex';
+        }
+        function closeImgModal() { document.getElementById('imgModal').style.display = 'none'; }
+        async function copyInviteLink() {
+            const url = 'https://ellocodelpedal.duckdns.org/beta/familia-segura.html';
+            try {
+                await navigator.clipboard.writeText(url);
+                document.getElementById('copyLabel').textContent = '¡Enlace copiado!';
+                setTimeout(() => { document.getElementById('copyLabel').textContent = 'Copiar enlace'; }, 2500);
+            } catch (_) {}
+        }
+    </script>
+</body>
+</html>
