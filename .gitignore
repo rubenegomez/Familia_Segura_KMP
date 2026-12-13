@@ -23,6 +23,7 @@ backend/data/
 mobile/local.properties
 mobile/.gradle/
 .gradle/
+**/.kotlin/
 **/build/
 *.iml
 .idea/

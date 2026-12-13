@@ -177,6 +177,11 @@ private fun UnityBannerView(
     )
 }
 
+private const val ADSTERRA_BANNER_KEY = "0911397d317b072b7071544159b4d692"
+private const val ADSTERRA_BANNER_SCRIPT_URL = "https://bauval.org/22/0911397d317b072b7071544159b4d692"
+// Native Banner Adsterra (351dfd05658cf65a9fd4774a93dd459a, https://bauval.org/21/351dfd05658cf65a9fd4774a93dd459a)
+// reservado para la web oficial o slots altos para evitar recorte en la franja inferior de 50.dp.
+
 @Composable
 private fun AdsterraBannerView(
     modifier: Modifier = Modifier,
@@ -189,20 +194,20 @@ private fun AdsterraBannerView(
         <head>
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
             <style>
-                body { margin: 0; padding: 0; background-color: transparent; display: flex; justify-content: center; align-items: center; overflow: hidden; }
+                html, body { margin: 0; padding: 0; width: 100%; height: 100%; background-color: transparent; display: flex; justify-content: center; align-items: center; overflow: hidden; }
             </style>
         </head>
         <body>
-            <script type="text/javascript">
+            <script>
                 atOptions = {
-                    'key' : '0911397d317b072b7071544159b4d692',
+                    'key' : '$ADSTERRA_BANNER_KEY',
                     'format' : 'iframe',
                     'height' : 50,
                     'width' : 320,
                     'params' : {}
                 };
             </script>
-            <script type="text/javascript" src="https://www.highrevenueformat.com/0911397d317b072b7071544159b4d692/invoke.js"></script>
+            <script data-cfasync="false" src="$ADSTERRA_BANNER_SCRIPT_URL"></script>
         </body>
         </html>
         """.trimIndent()
@@ -218,6 +223,7 @@ private fun AdsterraBannerView(
                 settings.domStorageEnabled = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
+                settings.mediaPlaybackRequiresUserGesture = true
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 webViewClient = object : WebViewClient() {
                     override fun onReceivedError(
@@ -245,7 +251,7 @@ private fun AdsterraBannerView(
                         }.getOrDefault(false)
                     }
                 }
-                loadDataWithBaseURL("https://www.highrevenueformat.com", htmlContent, "text/html", "UTF-8", null)
+                loadDataWithBaseURL("https://ellocodelpedal.duckdns.org/", htmlContent, "text/html", "UTF-8", null)
             }
         },
         onRelease = { webView ->
