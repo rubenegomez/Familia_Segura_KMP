@@ -57,7 +57,7 @@ object SosAlarmPlayer {
             isCritical = true,
         ) {
             if (!activeCritical) return@playRawOnce
-            scheduleRunnable(250L) {
+            scheduleRunnable(400L) {
                 if (!activeCritical) return@scheduleRunnable
                 AndroidVoiceAnnouncer.speak(context, spokenText, isCritical = true)
                 scheduleRunnable(3500L) {

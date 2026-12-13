@@ -38,9 +38,15 @@ class FamiliaFirebaseMessagingService : FirebaseMessagingService() {
             isCritical = isCritical,
         )
         if (isCritical) {
+            val cleanSender = title.substringAfter("—", "").trim()
+            val criticalSpeech = if (cleanSender.isNotEmpty() && title.contains("SOS", ignoreCase = true)) {
+                "Atención. Alerta de emergencia de $cleanSender"
+            } else {
+                "Atención. $title"
+            }
             SosAlarmPlayer.startCriticalAlarm(
                 context = applicationContext,
-                spokenText = "Atención. $title",
+                spokenText = criticalSpeech,
             )
         } else {
             SosAlarmPlayer.playTravelNotice(
