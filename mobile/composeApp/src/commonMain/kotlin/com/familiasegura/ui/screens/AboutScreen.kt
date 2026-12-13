@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
-import com.familiasegura.ui.components.AdBannerSlot
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.theme.LocalAccessibleMode
 
@@ -146,7 +145,7 @@ fun AboutScreen(
                 AboutSectionHeader(Icons.Default.Email, "Soporte y web oficial")
                 OutlinedButton(
                     onClick = {
-                        openUrl("mailto:${AppBuildConfig.SUPPORT_EMAIL}?subject=Soporte%20Familia%20Segura%20Beta")
+                        openUrl("mailto:${AppBuildConfig.SUPPORT_EMAIL}?subject=Soporte%20${AppBuildConfig.APP_DISPLAY_NAME.replace(" ", "%20")}")
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                 ) {
@@ -215,8 +214,6 @@ fun AboutScreen(
                 }
             }
         }
-
-        AdBannerSlot()
 
         Button(
             onClick = onBack,

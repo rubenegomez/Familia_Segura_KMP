@@ -60,6 +60,10 @@ kotlin {
             implementation(libs.play.services.location)
             implementation(libs.maplibre.android)
             implementation(libs.firebase.messaging)
+            implementation(libs.unity.mediation)
+            implementation(libs.unity.adapter)
+            implementation(libs.unity.ads)
+            implementation(libs.play.services.ads.identifier)
         }
 
         iosMain.dependencies {
@@ -77,17 +81,32 @@ sqldelight {
     }
 }
 
+compose.resources {
+    packageOfResClass = "com.familiasegura.resources"
+}
+
 android {
     namespace = "com.familiasegura.app"
     compileSdk = 34
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     defaultConfig {
         applicationId = "com.familiasegura.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0-beta"
+        versionCode = 2
+        versionName = "1.0.0"
     }
+
+    val unityAppKey = (project.findProperty("FAMILIA_UNITY_APP_KEY") as? String)
+        ?: System.getenv("FAMILIA_UNITY_APP_KEY")
+        ?: ""
+    val unityBannerUnitId = (project.findProperty("FAMILIA_UNITY_BANNER_UNIT_ID") as? String)
+        ?: System.getenv("FAMILIA_UNITY_BANNER_UNIT_ID")
+        ?: ""
 
     signingConfigs {
         create("release") {
@@ -102,12 +121,35 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            versionNameSuffix = "-beta"
+            buildConfigField("boolean", "IS_BETA", "true")
+            buildConfigField("String", "UNITY_APP_KEY", "\"\"")
+            buildConfigField("String", "UNITY_BANNER_UNIT_ID", "\"\"")
+            resValue("string", "app_name", "FAMILIA SEGURA BETA")
+            resValue("string", "widget_sos_label", "SOS Familia Segura Beta")
+        }
+        create("beta") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            versionNameSuffix = "-beta"
+            buildConfigField("boolean", "IS_BETA", "true")
+            buildConfigField("String", "UNITY_APP_KEY", "\"\"")
+            buildConfigField("String", "UNITY_BANNER_UNIT_ID", "\"\"")
+            resValue("string", "app_name", "FAMILIA SEGURA BETA")
+            resValue("string", "widget_sos_label", "SOS Familia Segura Beta")
+        }
         getByName("release") {
             isMinifyEnabled = false
             val relSigning = signingConfigs.getByName("release")
             if (relSigning.storeFile?.exists() == true) {
                 signingConfig = relSigning
             }
+            buildConfigField("boolean", "IS_BETA", "false")
+            buildConfigField("String", "UNITY_APP_KEY", "\"$unityAppKey\"")
+            buildConfigField("String", "UNITY_BANNER_UNIT_ID", "\"$unityBannerUnitId\"")
+            resValue("string", "app_name", "Familia Segura")
+            resValue("string", "widget_sos_label", "SOS Familia Segura")
         }
     }
 

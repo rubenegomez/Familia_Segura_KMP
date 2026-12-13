@@ -1,12 +1,22 @@
 package com.familiasegura
 
+expect fun platformIsBetaBuild(): Boolean
+expect fun platformVersionName(): String
+expect fun platformVersionCode(): Int
+
 object AppBuildConfig {
-    const val IS_BETA = true
-    const val ADS_ENABLED = !IS_BETA
-    const val ALLOW_SERVER_CONFIG = IS_BETA
-    val APP_DISPLAY_NAME = if (IS_BETA) "FAMILIA SEGURA BETA" else "Familia Segura"
-    const val VERSION_NAME = "0.1.0-beta"
-    const val VERSION_CODE = 1
+    val IS_BETA: Boolean
+        get() = platformIsBetaBuild()
+    val ADS_ENABLED: Boolean
+        get() = !IS_BETA
+    val ALLOW_SERVER_CONFIG: Boolean
+        get() = IS_BETA
+    val APP_DISPLAY_NAME: String
+        get() = if (IS_BETA) "FAMILIA SEGURA BETA" else "Familia Segura"
+    val VERSION_NAME: String
+        get() = platformVersionName()
+    val VERSION_CODE: Int
+        get() = platformVersionCode()
     const val DEVELOPER_STUDIO = "El Loco del Pedal"
     const val DESIGNER_NAME = "Ruben Ernesto Gomez"
     const val SUPPORT_EMAIL = "rubeng69@hotmail.com"

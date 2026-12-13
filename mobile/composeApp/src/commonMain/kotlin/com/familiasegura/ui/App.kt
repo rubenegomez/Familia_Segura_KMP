@@ -446,7 +446,10 @@ fun App() {
                         }
                     }
 
-                    AdBannerSlot()
+                    val isEmergencyActive =
+                        state.safetyState is SafetyState.SosCountdown ||
+                            state.safetyState is SafetyState.SosActive
+                    AdBannerSlot(hidden = isEmergencyActive || showNotifications)
                 }
             }
         }

@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.familiasegura.ads.initAdsPlatform
 import com.familiasegura.domain.model.extractInviteCode
 import com.familiasegura.platform.AndroidPlatformHolder
 import com.familiasegura.platform.InviteDeepLinkBridge
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleWidgetIntent(intent)
+        initAdsPlatform()
         initializePushNotifications()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val notifGranted = ContextCompat.checkSelfPermission(
