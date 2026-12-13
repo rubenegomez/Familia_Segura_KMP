@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
-import android.view.ViewGroup
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -23,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,51 +36,64 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.familiasegura.AppBuildConfig
 import com.familiasegura.app.BuildConfig
 import com.familiasegura.platform.AndroidPlatformHolder
-import com.unity3d.mediation.LevelPlay
-import com.unity3d.mediation.LevelPlayAdError
-import com.unity3d.mediation.LevelPlayAdInfo
-import com.unity3d.mediation.LevelPlayAdSize
-import com.unity3d.mediation.LevelPlayConfiguration
-import com.unity3d.mediation.LevelPlayInitError
-import com.unity3d.mediation.LevelPlayInitListener
-import com.unity3d.mediation.LevelPlayInitRequest
-import com.unity3d.mediation.banner.LevelPlayBannerAdView
-import com.unity3d.mediation.banner.LevelPlayBannerAdViewListener
+import com.unity3d.ads.IUnityAdsInitializationListener
+import com.unity3d.ads.UnityAds
+import com.unity3d.services.banners.BannerErrorInfo
+import com.unity3d.services.banners.BannerView
+import com.unity3d.services.banners.UnityBannerSize
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 object FamiliaUnityAdsManager {
-    private const val TAG = "FamiliaLevelPlay"
-    val APP_KEY: String = BuildConfig.UNITY_APP_KEY
-    val AD_UNIT_BANNER: String = BuildConfig.UNITY_BANNER_UNIT_ID
+    private const val TAG = "FamiliaUnityAds"
+    val GAME_ID: String = BuildConfig.UNITY_GAME_ID
+    val BANNER_PLACEMENT_ID: String = BuildConfig.UNITY_BANNER_PLACEMENT
 
     val isConfigured: Boolean
-        get() = APP_KEY.isNotBlank() && AD_UNIT_BANNER.isNotBlank()
+        get() = GAME_ID.isNotBlank() && BANNER_PLACEMENT_ID.isNotBlank()
 
-    @Volatile
-    private var isInitialized = false
+    private val _initialized = MutableStateFlow(false)
+    val initialized: StateFlow<Boolean> = _initialized.asStateFlow()
+
+    private val _initFailed = MutableStateFlow(false)
+    val initFailed: StateFlow<Boolean> = _initFailed.asStateFlow()
 
     @Volatile
     private var isInitializing = false
 
     fun init(context: Context) {
         if (!AppBuildConfig.ADS_ENABLED || !isConfigured) return
-        if (isInitialized || isInitializing) return
+        if (UnityAds.isInitialized) {
+            _initialized.value = true
+            _initFailed.value = false
+            isInitializing = false
+            return
+        }
+        if (isInitializing) return
         isInitializing = true
+        _initFailed.value = false
 
-        val initRequest = LevelPlayInitRequest.Builder(APP_KEY).build()
-        LevelPlay.init(
+        UnityAds.initialize(
             context.applicationContext,
-            initRequest,
-            object : LevelPlayInitListener {
-                override fun onInitSuccess(configuration: LevelPlayConfiguration) {
-                    Log.d(TAG, "LevelPlay inicializado para Familia Segura")
-                    isInitialized = true
+            GAME_ID,
+            false,
+            object : IUnityAdsInitializationListener {
+                override fun onInitializationComplete() {
+                    Log.d(TAG, "Unity Ads inicializado (GameID: $GAME_ID)")
+                    _initialized.value = true
+                    _initFailed.value = false
                     isInitializing = false
                 }
 
-                override fun onInitFailed(error: LevelPlayInitError) {
-                    Log.w(TAG, "Error inicializando LevelPlay: ${error.errorCode} | ${error.errorMessage}")
-                    isInitialized = false
+                override fun onInitializationFailed(
+                    error: UnityAds.UnityAdsInitializationError?,
+                    message: String?,
+                ) {
+                    Log.w(TAG, "Error inicializando Unity Ads: $error | $message")
+                    _initialized.value = false
+                    _initFailed.value = true
                     isInitializing = false
                 }
             },
@@ -106,8 +119,26 @@ private fun UnityBannerView(
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val isInitialized by FamiliaUnityAdsManager.initialized.collectAsState()
+    val initFailed by FamiliaUnityAdsManager.initFailed.collectAsState()
+
     if (!FamiliaUnityAdsManager.isConfigured || activity == null) {
         LaunchedEffect(Unit) { onBannerFailed() }
+        return
+    }
+
+    if (!isInitialized) {
+        LaunchedEffect(isInitialized, initFailed) {
+            if (initFailed) {
+                onBannerFailed()
+                return@LaunchedEffect
+            }
+            FamiliaUnityAdsManager.init(activity)
+            delay(4_000L)
+            if (!FamiliaUnityAdsManager.initialized.value) {
+                onBannerFailed()
+            }
+        }
         return
     }
 
@@ -115,34 +146,33 @@ private fun UnityBannerView(
         modifier = modifier
             .fillMaxWidth()
             .height(50.dp),
-        factory = {
-            FamiliaUnityAdsManager.init(activity)
-            LevelPlayBannerAdView(activity, FamiliaUnityAdsManager.AD_UNIT_BANNER).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-                setAdSize(LevelPlayAdSize.BANNER)
-                setBannerListener(object : LevelPlayBannerAdViewListener {
-                    override fun onAdLoaded(adInfo: LevelPlayAdInfo) {}
-
-                    override fun onAdLoadFailed(error: LevelPlayAdError) {
-                        Log.w("FamiliaLevelPlay", "Banner falló: ${error.getErrorCode()} | ${error.getErrorMessage()}")
-                        onBannerFailed()
+        factory = { _ ->
+            BannerView(
+                activity,
+                FamiliaUnityAdsManager.BANNER_PLACEMENT_ID,
+                UnityBannerSize(320, 50),
+            ).apply {
+                listener = object : BannerView.Listener() {
+                    override fun onBannerLoaded(bannerAdView: BannerView?) {
+                        Log.d("FamiliaUnityAds", "Banner Unity cargado")
                     }
 
-                    override fun onAdDisplayed(adInfo: LevelPlayAdInfo) {}
-                    override fun onAdDisplayFailed(adInfo: LevelPlayAdInfo, error: LevelPlayAdError) {}
-                    override fun onAdClicked(adInfo: LevelPlayAdInfo) {}
-                    override fun onAdLeftApplication(adInfo: LevelPlayAdInfo) {}
-                    override fun onAdExpanded(adInfo: LevelPlayAdInfo) {}
-                    override fun onAdCollapsed(adInfo: LevelPlayAdInfo) {}
-                })
-                loadAd()
+                    override fun onBannerFailedToLoad(
+                        bannerAdView: BannerView?,
+                        errorInfo: BannerErrorInfo?,
+                    ) {
+                        Log.w(
+                            "FamiliaUnityAds",
+                            "Banner falló: ${errorInfo?.errorCode} | ${errorInfo?.errorMessage}",
+                        )
+                        onBannerFailed()
+                    }
+                }
+                load()
             }
         },
-        onRelease = { banner ->
-            banner.destroy()
+        onRelease = { bannerView ->
+            bannerView.destroy()
         },
     )
 }

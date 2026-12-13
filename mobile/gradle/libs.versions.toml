@@ -12,8 +12,6 @@ maplibre-android = "11.5.2"
 play-services-location = "21.3.0"
 google-services = "4.4.2"
 firebase-messaging = "24.1.0"
-unity-mediation = "8.7.0"
-unity-adapter = "4.3.49"
 unity-ads = "4.12.5"
 play-services-ads-identifier = "18.1.0"
 
@@ -38,8 +36,6 @@ sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", versi
 maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre-android" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebase-messaging" }
-unity-mediation = { module = "com.unity3d.ads-mediation:mediation-sdk", version.ref = "unity-mediation" }
-unity-adapter = { module = "com.unity3d.ads-mediation:unityads-adapter", version.ref = "unity-adapter" }
 unity-ads = { module = "com.unity3d.ads:unity-ads", version.ref = "unity-ads" }
 play-services-ads-identifier = { module = "com.google.android.gms:play-services-ads-identifier", version.ref = "play-services-ads-identifier" }
 
