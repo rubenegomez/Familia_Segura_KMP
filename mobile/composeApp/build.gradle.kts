@@ -119,17 +119,8 @@ android {
     }
 
     buildTypes {
+        val relSigning = signingConfigs.getByName("release")
         getByName("debug") {
-            versionNameSuffix = "-beta"
-            buildConfigField("boolean", "IS_BETA", "true")
-            buildConfigField("String", "UNITY_GAME_ID", "\"\"")
-            buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"\"")
-            resValue("string", "app_name", "FAMILIA SEGURA BETA")
-            resValue("string", "widget_sos_label", "SOS Familia Segura Beta")
-        }
-        create("beta") {
-            initWith(getByName("release"))
-            matchingFallbacks += listOf("release")
             versionNameSuffix = "-beta"
             buildConfigField("boolean", "IS_BETA", "true")
             buildConfigField("String", "UNITY_GAME_ID", "\"\"")
@@ -139,7 +130,6 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = false
-            val relSigning = signingConfigs.getByName("release")
             if (relSigning.storeFile?.exists() == true) {
                 signingConfig = relSigning
             }
@@ -148,6 +138,19 @@ android {
             buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"$unityBannerPlacement\"")
             resValue("string", "app_name", "Familia Segura")
             resValue("string", "widget_sos_label", "SOS Familia Segura")
+        }
+        create("beta") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            if (relSigning.storeFile?.exists() == true) {
+                signingConfig = relSigning
+            }
+            versionNameSuffix = "-beta"
+            buildConfigField("boolean", "IS_BETA", "true")
+            buildConfigField("String", "UNITY_GAME_ID", "\"\"")
+            buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"\"")
+            resValue("string", "app_name", "FAMILIA SEGURA BETA")
+            resValue("string", "widget_sos_label", "SOS Familia Segura Beta")
         }
     }
 
