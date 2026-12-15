@@ -81,7 +81,7 @@ async def check_overdue_trips(
             lat=trip.last_lat,
             lng=trip.last_lng,
             battery_pct=trip.last_battery_pct,
-            is_critical=True,
+            is_critical=False,
             alert_id=alert.id,
             map_url=build_osm_url(trip.last_lat, trip.last_lng),
         )

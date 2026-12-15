@@ -21,7 +21,9 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.SafetyRepositoryHolder
@@ -61,6 +64,7 @@ import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.ui.components.AdBannerSlot
 import com.familiasegura.ui.components.BrandShieldLogo
+import com.familiasegura.ui.components.TutorialDialog
 import com.familiasegura.ui.screens.AboutScreen
 import com.familiasegura.ui.screens.CircleScreen
 import com.familiasegura.ui.screens.HomeTripScreen
@@ -365,12 +369,15 @@ fun App() {
                                 repository.refreshNotifications()
                                 repository.markNotificationsRead()
                             },
+                            onDismissAlert = { alertId -> repository.dismissAlert(alertId) },
+                            onClearAll = { repository.clearReadNotifications() },
                             onAckAlert = { alertId -> repository.ackSosAlert(alertId) },
                             onBack = { showNotifications = false },
                             modifier = Modifier.weight(1f),
                         )
                     } else if (showAbout) {
                         AboutScreen(
+                            onOpenTutorial = { repository.openTutorial() },
                             onBack = { showAbout = false },
                             modifier = Modifier.weight(1f),
                         )
@@ -384,6 +391,7 @@ fun App() {
                                 onMarkArrived = { repository.markArrivedManually() },
                                 onCancelTrip = { repository.cancelTrip() },
                                 onShareTripWhatsApp = { repository.shareCurrentTripOnWhatsApp() },
+                                onSwitchCircle = { repository.switchCircle(it) },
                                 onGoToPlaces = { selectedTab = MainTab.PLACES },
                                 modifier = Modifier.weight(1f),
                             )
@@ -439,6 +447,7 @@ fun App() {
                                 onSaveServerUrl = { repository.updateServerUrl(it) },
                                 onTestHealth = { repository.testHealth() },
                                 onFlushOutbox = { repository.flushOutboxNow() },
+                                onOpenTutorial = { repository.openTutorial() },
                                 onOpenAbout = { showAbout = true },
                                 onLogout = { repository.logout() },
                                 modifier = Modifier.weight(1f),
@@ -451,6 +460,41 @@ fun App() {
                             state.safetyState is SafetyState.SosActive
                     AdBannerSlot(hidden = isEmergencyActive || showNotifications)
                 }
+            }
+
+            if (state.showTutorial) {
+                TutorialDialog(
+                    onDismiss = { repository.completeTutorial() },
+                )
+            }
+
+            val updateRelease = state.availableUpdate
+            if (updateRelease != null) {
+                val uriHandler = LocalUriHandler.current
+                AlertDialog(
+                    onDismissRequest = { repository.dismissAvailableUpdate() },
+                    title = { Text("Nueva versión disponible") },
+                    text = {
+                        Text(
+                            "Ya está disponible la versión ${updateRelease.versionName} (Build ${updateRelease.versionCode}) de ${AppBuildConfig.APP_DISPLAY_NAME}. Descargala para obtener las últimas mejoras.",
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                runCatching { uriHandler.openUri(updateRelease.downloadUrl) }
+                                repository.dismissAvailableUpdate()
+                            },
+                        ) {
+                            Text("Descargar")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { repository.dismissAvailableUpdate() }) {
+                            Text("Más tarde")
+                        }
+                    },
+                )
             }
         }
     }

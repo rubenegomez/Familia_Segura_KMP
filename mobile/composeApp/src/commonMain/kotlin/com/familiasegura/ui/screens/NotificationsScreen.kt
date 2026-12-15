@@ -14,6 +14,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
@@ -22,6 +24,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -38,6 +41,8 @@ import com.familiasegura.ui.theme.LocalAccessibleMode
 fun NotificationsScreen(
     state: AppUiState,
     onRefresh: () -> Unit,
+    onDismissAlert: (alertId: String) -> Unit,
+    onClearAll: () -> Unit,
     onAckAlert: (alertId: String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -67,6 +72,17 @@ fun NotificationsScreen(
                 Icon(Icons.Default.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Actualizar")
+            }
+        }
+
+        if (state.circleAlerts.isNotEmpty() || state.localNotices.isNotEmpty()) {
+            OutlinedButton(
+                onClick = onClearAll,
+                modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+            ) {
+                Icon(Icons.Default.DeleteSweep, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Borrar notificaciones leídas")
             }
         }
 
@@ -120,6 +136,13 @@ fun NotificationsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = contentColor.copy(alpha = 0.78f),
                             )
+                            IconButton(onClick = { onDismissAlert(alert.id) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Borrar alerta",
+                                    tint = contentColor.copy(alpha = 0.78f),
+                                )
+                            }
                         }
                         Text(
                             text = alert.body,

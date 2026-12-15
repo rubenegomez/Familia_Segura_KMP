@@ -138,6 +138,10 @@ interface SecureStorage {
     fun getSavedCirclesJson(): String?
     fun saveSoundEnabled(enabled: Boolean)
     fun isSoundEnabled(): Boolean
+    fun hasCompletedTutorial(): Boolean = false
+    fun setTutorialCompleted(completed: Boolean) {}
+    fun getDismissedAlertIds(): Set<String> = emptySet()
+    fun saveDismissedAlertIds(ids: Set<String>) {}
     fun clear()
 }
 

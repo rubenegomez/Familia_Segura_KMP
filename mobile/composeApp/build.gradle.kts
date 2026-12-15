@@ -60,6 +60,8 @@ kotlin {
             implementation(libs.play.services.location)
             implementation(libs.maplibre.android)
             implementation(libs.firebase.messaging)
+            implementation(libs.unity.mediation)
+            implementation(libs.unity.adapter)
             implementation(libs.unity.ads)
             implementation(libs.play.services.ads.identifier)
         }
@@ -95,16 +97,16 @@ android {
         applicationId = "com.familiasegura.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.1"
     }
 
-    val unityGameId = (project.findProperty("FAMILIA_UNITY_GAME_ID") as? String)
-        ?: System.getenv("FAMILIA_UNITY_GAME_ID")
-        ?: "800526942"
-    val unityBannerPlacement = (project.findProperty("FAMILIA_UNITY_BANNER_PLACEMENT") as? String)
-        ?: System.getenv("FAMILIA_UNITY_BANNER_PLACEMENT")
-        ?: "BP_Banner_Android"
+    val unityAppKey = (project.findProperty("FAMILIA_UNITY_APP_KEY") as? String)
+        ?: System.getenv("FAMILIA_UNITY_APP_KEY")
+        ?: "2a9197cd5"
+    val unityBannerUnitId = (project.findProperty("FAMILIA_UNITY_BANNER_UNIT_ID") as? String)
+        ?: System.getenv("FAMILIA_UNITY_BANNER_UNIT_ID")
+        ?: "6i1lbvho0voo7j3a"
 
     signingConfigs {
         create("release") {
@@ -121,10 +123,11 @@ android {
     buildTypes {
         val relSigning = signingConfigs.getByName("release")
         getByName("debug") {
+            applicationIdSuffix = ".beta"
             versionNameSuffix = "-beta"
             buildConfigField("boolean", "IS_BETA", "true")
-            buildConfigField("String", "UNITY_GAME_ID", "\"\"")
-            buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"\"")
+            buildConfigField("String", "UNITY_APP_KEY", "\"\"")
+            buildConfigField("String", "UNITY_BANNER_UNIT_ID", "\"\"")
             resValue("string", "app_name", "FAMILIA SEGURA BETA")
             resValue("string", "widget_sos_label", "SOS Familia Segura Beta")
         }
@@ -134,8 +137,8 @@ android {
                 signingConfig = relSigning
             }
             buildConfigField("boolean", "IS_BETA", "false")
-            buildConfigField("String", "UNITY_GAME_ID", "\"$unityGameId\"")
-            buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"$unityBannerPlacement\"")
+            buildConfigField("String", "UNITY_APP_KEY", "\"$unityAppKey\"")
+            buildConfigField("String", "UNITY_BANNER_UNIT_ID", "\"$unityBannerUnitId\"")
             resValue("string", "app_name", "Familia Segura")
             resValue("string", "widget_sos_label", "SOS Familia Segura")
         }
@@ -145,12 +148,22 @@ android {
             if (relSigning.storeFile?.exists() == true) {
                 signingConfig = relSigning
             }
+            applicationIdSuffix = ".beta"
             versionNameSuffix = "-beta"
             buildConfigField("boolean", "IS_BETA", "true")
-            buildConfigField("String", "UNITY_GAME_ID", "\"\"")
-            buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"\"")
+            buildConfigField("String", "UNITY_APP_KEY", "\"\"")
+            buildConfigField("String", "UNITY_BANNER_UNIT_ID", "\"\"")
             resValue("string", "app_name", "FAMILIA SEGURA BETA")
             resValue("string", "widget_sos_label", "SOS Familia Segura Beta")
+        }
+    }
+
+    sourceSets {
+        getByName("debug") {
+            res.srcDir("src/androidBeta/res")
+        }
+        getByName("beta") {
+            res.srcDir("src/androidBeta/res")
         }
     }
 

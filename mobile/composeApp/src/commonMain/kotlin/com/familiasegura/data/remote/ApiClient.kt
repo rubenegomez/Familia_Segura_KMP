@@ -139,6 +139,22 @@ class ApiClient(
     suspend fun getCircleTrips(): List<TripDto> =
         parseOrThrow(httpClient.get { url(endpoint("trips/circle")) })
 
+    suspend fun getMyCircleForBearer(bearerToken: String): CircleDetailDto =
+        parseOrThrow(
+            httpClient.get {
+                url(endpoint("circles/me"))
+                header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            },
+        )
+
+    suspend fun getCircleTripsForBearer(bearerToken: String): List<TripDto> =
+        parseOrThrow(
+            httpClient.get {
+                url(endpoint("trips/circle"))
+                header(HttpHeaders.Authorization, "Bearer $bearerToken")
+            },
+        )
+
     suspend fun sendHeartbeat(tripId: String, dto: TripHeartbeatDto): TripDto =
         parseOrThrow(httpClient.post { url(endpoint("trips/$tripId/heartbeat")); setBody(dto) })
 

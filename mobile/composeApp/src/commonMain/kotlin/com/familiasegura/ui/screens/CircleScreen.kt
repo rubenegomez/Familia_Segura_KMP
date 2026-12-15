@@ -268,7 +268,7 @@ fun CircleScreen(
                                     )
                                 } else {
                                     TextButton(onClick = { onSwitchCircle(account.circleId) }) {
-                                        Text("Usar")
+                                        Text("Activar")
                                     }
                                 }
                                 if (state.savedCircles.size > 1) {

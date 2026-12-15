@@ -52,6 +52,7 @@ fun SettingsScreen(
     onSaveServerUrl: (String) -> Unit,
     onTestHealth: () -> Unit,
     onFlushOutbox: () -> Unit,
+    onOpenTutorial: () -> Unit,
     onOpenAbout: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -280,6 +281,12 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                OutlinedButton(
+                    onClick = onOpenTutorial,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Text("Ver tutorial guiado")
+                }
                 OutlinedButton(
                     onClick = onOpenAbout,
                     modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),

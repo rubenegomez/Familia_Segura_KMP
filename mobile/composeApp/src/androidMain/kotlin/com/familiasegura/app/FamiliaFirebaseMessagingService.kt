@@ -1,7 +1,9 @@
 package com.familiasegura.app
 
+import android.app.NotificationManager
 import com.familiasegura.platform.AndroidPlatformHolder
 import com.familiasegura.platform.IncomingPushNotice
+import com.familiasegura.platform.NOTIFICATION_ID_SOS
 import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.SosAlarmPlayer
 import com.familiasegura.platform.showLocalStatusBarNotification
@@ -26,20 +28,23 @@ class FamiliaFirebaseMessagingService : FirebaseMessagingService() {
             ?: data["body"]
             ?: ""
         val eventType = data["event_type"].orEmpty()
-        val isCritical = data["is_critical"].equals("true", ignoreCase = true) ||
-            eventType == "SOS" ||
-            eventType == "OVERDUE"
+        // Solo SOS debe sonar en bucle persistente; llegadas y demás avisos suenan una sola vez.
+        val isPersistentSos = eventType == "SOS"
         val alertId = data["alert_id"]?.takeIf { it.isNotBlank() }
         val mapUrl = data["map_url"]?.takeIf { it.isNotBlank() }
+
+        if (eventType == "ARRIVED" || eventType == "SOS_CANCELLED") {
+            getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_SOS)
+        }
 
         showLocalStatusBarNotification(
             title = title,
             body = body.ifBlank { title },
-            isCritical = isCritical,
+            isCritical = isPersistentSos,
         )
-        if (isCritical) {
+        if (isPersistentSos) {
             val cleanSender = title.substringAfter("—", "").trim()
-            val criticalSpeech = if (cleanSender.isNotEmpty() && title.contains("SOS", ignoreCase = true)) {
+            val criticalSpeech = if (cleanSender.isNotEmpty()) {
                 "Atención. Alerta de emergencia de $cleanSender"
             } else {
                 "Atención. $title"
@@ -59,7 +64,7 @@ class FamiliaFirebaseMessagingService : FirebaseMessagingService() {
                 title = title,
                 body = body,
                 eventType = eventType,
-                isCritical = isCritical,
+                isCritical = isPersistentSos,
                 alertId = alertId,
                 mapUrl = mapUrl,
             ),

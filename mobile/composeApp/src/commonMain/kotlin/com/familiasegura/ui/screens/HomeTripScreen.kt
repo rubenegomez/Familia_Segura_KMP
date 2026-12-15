@@ -40,6 +40,7 @@ fun HomeTripScreen(
     onMarkArrived: () -> Unit,
     onCancelTrip: () -> Unit,
     onShareTripWhatsApp: () -> Unit,
+    onSwitchCircle: (circleId: String) -> Unit,
     onGoToPlaces: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -52,6 +53,27 @@ fun HomeTripScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (state.savedCircles.size > 1) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("Círculo activo", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.savedCircles.forEach { account ->
+                            val isActive = account.circleId == state.session?.circleId
+                            FilterChip(
+                                selected = isActive,
+                                onClick = { if (!isActive) onSwitchCircle(account.circleId) },
+                                label = { Text(account.circleName) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         when (val st = state.safetyState) {
             is SafetyState.TripActive,
             is SafetyState.TripOverdue,
@@ -161,18 +183,16 @@ fun HomeTripScreen(
             }
         }
 
-        val otherTrips = state.circleTrips.filter { it.memberId != state.session?.memberId }
-        if (otherTrips.isNotEmpty()) {
+        if (state.allCirclesTrips.isNotEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("Viajes activos en tu círculo", style = MaterialTheme.typography.titleMedium)
-                    otherTrips.forEach { trip ->
-                        val name = state.circle?.members?.firstOrNull { it.id == trip.memberId }?.displayName
-                            ?: "Familiar"
-                        Text("• $name → ${trip.destLabel} (${trip.status})")
+                    Text("Viajes activos en tus círculos", style = MaterialTheme.typography.titleMedium)
+                    state.allCirclesTrips.forEach { item ->
+                        val circlePrefix = if (state.savedCircles.size > 1) " (${item.circleName})" else ""
+                        Text("• ${item.memberName}$circlePrefix → ${item.destLabel} (${item.status})")
                     }
                 }
             }

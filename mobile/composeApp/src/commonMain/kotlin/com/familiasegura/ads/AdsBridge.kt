@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.familiasegura.resources.Res
 import com.familiasegura.resources.banner_arena_ad
 import com.familiasegura.resources.banner_bondi_ad
+import com.familiasegura.resources.banner_familiasegura_ad
 import com.familiasegura.resources.banner_fondos_ad
 import com.familiasegura.resources.banner_timetracker_ad
 import kotlinx.coroutines.delay
@@ -137,6 +138,11 @@ fun HouseAdBanner(modifier: Modifier = Modifier) {
 
     val graphicBanners = remember {
         listOf(
+            HouseBannerGraphic(
+                title = "Familia Segura",
+                resource = Res.drawable.banner_familiasegura_ad,
+                targetUrl = "https://ellocodelpedal.duckdns.org/familia-segura.html",
+            ),
             HouseBannerGraphic(
                 title = "Arena Prode y Torneos",
                 resource = Res.drawable.banner_arena_ad,

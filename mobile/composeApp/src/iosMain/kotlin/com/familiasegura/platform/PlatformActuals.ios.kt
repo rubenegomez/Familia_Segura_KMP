@@ -104,6 +104,22 @@ private class IosSecureStorage : SecureStorage {
         else defaults.boolForKey("familia_segura_sound_enabled")
     }
 
+    override fun hasCompletedTutorial(): Boolean =
+        defaults.boolForKey("familia_segura_tutorial_completed")
+
+    override fun setTutorialCompleted(completed: Boolean) {
+        defaults.setBool(completed, forKey = "familia_segura_tutorial_completed")
+    }
+
+    override fun getDismissedAlertIds(): Set<String> {
+        val raw = defaults.stringForKey("familia_segura_dismissed_alert_ids").orEmpty()
+        return raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+
+    override fun saveDismissedAlertIds(ids: Set<String>) {
+        defaults.setObject(ids.joinToString(","), forKey = "familia_segura_dismissed_alert_ids")
+    }
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
         defaults.removeObjectForKey("familia_segura_emergency_name")

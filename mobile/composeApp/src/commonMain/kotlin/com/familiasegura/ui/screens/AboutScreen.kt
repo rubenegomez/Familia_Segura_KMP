@@ -49,6 +49,7 @@ private data class AboutLicenseInfo(
 
 @Composable
 fun AboutScreen(
+    onOpenTutorial: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -143,6 +144,14 @@ fun AboutScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AboutSectionHeader(Icons.Default.Email, "Soporte y web oficial")
+                OutlinedButton(
+                    onClick = onOpenTutorial,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Ver tutorial guiado")
+                }
                 OutlinedButton(
                     onClick = {
                         openUrl("mailto:${AppBuildConfig.SUPPORT_EMAIL}?subject=Soporte%20${AppBuildConfig.APP_DISPLAY_NAME.replace(" ", "%20")}")

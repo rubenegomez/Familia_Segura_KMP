@@ -332,11 +332,28 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
 
     override fun isSoundEnabled(): Boolean = prefs.getBoolean(KEY_SOUND_ENABLED, true)
 
+    override fun hasCompletedTutorial(): Boolean = prefs.getBoolean(KEY_TUTORIAL_COMPLETED, false)
+
+    override fun setTutorialCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_TUTORIAL_COMPLETED, completed).apply()
+    }
+
+    override fun getDismissedAlertIds(): Set<String> =
+        prefs.getStringSet(KEY_DISMISSED_ALERT_IDS, emptySet()) ?: emptySet()
+
+    override fun saveDismissedAlertIds(ids: Set<String>) {
+        prefs.edit().putStringSet(KEY_DISMISSED_ALERT_IDS, ids.toSet()).apply()
+    }
+
     override fun clear() {
         val currentUrl = getServerUrl()
+        val tutorialDone = hasCompletedTutorial()
         prefs.edit().clear().apply()
         if (currentUrl != null) {
             saveServerUrl(currentUrl)
+        }
+        if (tutorialDone) {
+            setTutorialCompleted(true)
         }
     }
 
@@ -387,6 +404,8 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         private const val KEY_EMERGENCY_CONTACTS_JSON = "emergency_contacts_json"
         private const val KEY_SAVED_CIRCLES_JSON = "saved_circles_json_enc"
         private const val KEY_SOUND_ENABLED = "sound_enabled_pref"
+        private const val KEY_TUTORIAL_COMPLETED = "tutorial_completed_pref"
+        private const val KEY_DISMISSED_ALERT_IDS = "dismissed_alert_ids_pref"
     }
 }
 

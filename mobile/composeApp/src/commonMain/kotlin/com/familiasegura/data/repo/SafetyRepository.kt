@@ -13,6 +13,7 @@ import com.familiasegura.data.remote.ExternalContactLinkDto
 import com.familiasegura.data.remote.JoinCircleDto
 import com.familiasegura.data.remote.PlaceCreateDto
 import com.familiasegura.data.remote.PlaceDto
+import com.familiasegura.data.remote.ReleaseInfoDto
 import com.familiasegura.data.remote.SosAckDto
 import com.familiasegura.data.remote.SosCancelDto
 import com.familiasegura.data.remote.SosTriggerDto
@@ -83,12 +84,23 @@ data class LocalNotice(
     val epochSec: Long,
 )
 
+data class CrossCircleTripItem(
+    val tripId: String,
+    val circleId: String,
+    val circleName: String,
+    val memberId: String,
+    val memberName: String,
+    val destLabel: String,
+    val status: String,
+)
+
 data class AppUiState(
     val session: SessionInfo? = null,
     val savedCircles: List<SavedCircleAccount> = emptyList(),
     val circle: CircleDetailDto? = null,
     val places: List<Place> = emptyList(),
     val circleTrips: List<TripDto> = emptyList(),
+    val allCirclesTrips: List<CrossCircleTripItem> = emptyList(),
     val circleAlerts: List<CircleAlertDto> = emptyList(),
     val localNotices: List<LocalNotice> = emptyList(),
     val unreadAlertsCount: Int = 0,
@@ -102,6 +114,8 @@ data class AppUiState(
     val errorMessage: String? = null,
     val infoMessage: String? = null,
     val healthSummary: String? = null,
+    val availableUpdate: ReleaseInfoDto? = null,
+    val showTutorial: Boolean = false,
 )
 
 class SafetyRepository(
@@ -118,6 +132,7 @@ class SafetyRepository(
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     private val stateMachine = TripStateMachine()
     private val seenAlertIds = mutableSetOf<String>()
+    private val dismissedAlertIds = secureStorage.getDismissedAlertIds().toMutableSet()
     private var alertsBootstrapped = false
     private var noticeSeq = 0L
     private var lastObservedInfo: String? = null
@@ -148,6 +163,7 @@ class SafetyRepository(
             },
             savedCircles = loadInitialSavedCircles(),
             emergencyContacts = loadInitialEmergencyContacts(),
+            showTutorial = !secureStorage.hasCompletedTutorial(),
         ),
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -157,6 +173,9 @@ class SafetyRepository(
         observeLocationSamples()
         observePushNotifications()
         observeLocalNotices()
+        scope.launch {
+            checkForAppUpdate()
+        }
         if (_uiState.value.session != null) {
             scope.launch {
                 flushOutboxNow()
@@ -360,6 +379,35 @@ class SafetyRepository(
 
     fun clearMessages() {
         _uiState.update { it.copy(errorMessage = null, infoMessage = null) }
+    }
+
+    fun dismissAvailableUpdate() {
+        _uiState.update { it.copy(availableUpdate = null) }
+    }
+
+    fun openTutorial() {
+        _uiState.update { it.copy(showTutorial = true) }
+    }
+
+    fun completeTutorial() {
+        secureStorage.setTutorialCompleted(true)
+        _uiState.update { it.copy(showTutorial = false) }
+    }
+
+    private suspend fun checkForAppUpdate() {
+        runCatching { api.checkHealth() }.onSuccess { health ->
+            val release = if (AppBuildConfig.IS_BETA) {
+                health.releases?.beta
+            } else {
+                health.releases?.official
+            }
+            if (release != null &&
+                release.versionCode > AppBuildConfig.VERSION_CODE &&
+                release.downloadUrl.isNotBlank()
+            ) {
+                _uiState.update { it.copy(availableUpdate = release) }
+            }
+        }
     }
 
     fun updateServerUrl(rawUrl: String) {
@@ -584,8 +632,9 @@ class SafetyRepository(
                 .onSuccess { alerts ->
                     seenAlertIds.addAll(alerts.map { it.id })
                     alertsBootstrapped = true
+                    val visible = alerts.filter { it.id !in dismissedAlertIds }
                     _uiState.update {
-                        it.copy(isLoading = false, circleAlerts = alerts, unreadAlertsCount = 0)
+                        it.copy(isLoading = false, circleAlerts = visible, unreadAlertsCount = 0)
                     }
                 }
                 .onFailure { err ->
@@ -597,6 +646,28 @@ class SafetyRepository(
     fun markNotificationsRead() {
         seenAlertIds.addAll(_uiState.value.circleAlerts.map { it.id })
         _uiState.update { it.copy(unreadAlertsCount = 0) }
+    }
+
+    fun dismissAlert(alertId: String) {
+        dismissedAlertIds.add(alertId)
+        secureStorage.saveDismissedAlertIds(dismissedAlertIds)
+        _uiState.update { state ->
+            state.copy(circleAlerts = state.circleAlerts.filterNot { it.id == alertId })
+        }
+    }
+
+    fun clearReadNotifications() {
+        val currentIds = _uiState.value.circleAlerts.map { it.id }
+        dismissedAlertIds.addAll(currentIds)
+        seenAlertIds.addAll(currentIds)
+        secureStorage.saveDismissedAlertIds(dismissedAlertIds)
+        _uiState.update { state ->
+            state.copy(
+                circleAlerts = emptyList(),
+                localNotices = emptyList(),
+                unreadAlertsCount = 0,
+            )
+        }
     }
 
     fun ackSosAlert(alertId: String) {
@@ -662,17 +733,53 @@ class SafetyRepository(
         runCatching { api.getCircleTrips() }.onSuccess { trips ->
             _uiState.update { it.copy(circleTrips = trips) }
         }
+        val aggregatedTrips = mutableListOf<CrossCircleTripItem>()
+        val circlesSnapshot = _uiState.value.savedCircles
+        val currentSession = _uiState.value.session
+        if (circlesSnapshot.isNotEmpty()) {
+            circlesSnapshot.forEach { account ->
+                runCatching {
+                    val detail = if (account.circleId == currentSession?.circleId && _uiState.value.circle != null) {
+                        _uiState.value.circle!!
+                    } else {
+                        api.getMyCircleForBearer(account.authToken)
+                    }
+                    val trips = if (account.circleId == currentSession?.circleId) {
+                        _uiState.value.circleTrips
+                    } else {
+                        api.getCircleTripsForBearer(account.authToken)
+                    }
+                    trips
+                        .filter { it.memberId != account.memberId }
+                        .forEach { trip ->
+                            val mName = detail.members.firstOrNull { it.id == trip.memberId }?.displayName
+                                ?: "Familiar"
+                            aggregatedTrips += CrossCircleTripItem(
+                                tripId = trip.id,
+                                circleId = account.circleId,
+                                circleName = account.circleName,
+                                memberId = trip.memberId,
+                                memberName = mName,
+                                destLabel = trip.destLabel,
+                                status = trip.status,
+                            )
+                        }
+                }
+            }
+        }
+        _uiState.update { it.copy(allCirclesTrips = aggregatedTrips) }
         runCatching { api.getCircleAlerts() }.onSuccess { alerts ->
+            val visible = alerts.filter { it.id !in dismissedAlertIds }
             val newUnread = if (!alertsBootstrapped) {
-                seenAlertIds.addAll(alerts.map { it.id })
+                seenAlertIds.addAll(visible.map { it.id })
                 alertsBootstrapped = true
                 0
             } else {
-                alerts.count { it.id !in seenAlertIds && it.triggeredByMemberId != _uiState.value.session?.memberId }
+                visible.count { it.id !in seenAlertIds && it.triggeredByMemberId != _uiState.value.session?.memberId }
             }
             _uiState.update { state ->
                 state.copy(
-                    circleAlerts = alerts,
+                    circleAlerts = visible,
                     unreadAlertsCount = maxOf(state.unreadAlertsCount, newUnread),
                 )
             }

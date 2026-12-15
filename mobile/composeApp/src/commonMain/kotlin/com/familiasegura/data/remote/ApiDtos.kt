@@ -9,10 +9,24 @@ data class ApiErrorDto(
 )
 
 @Serializable
+data class ReleaseInfoDto(
+    @SerialName("version_code") val versionCode: Int = 0,
+    @SerialName("version_name") val versionName: String = "",
+    @SerialName("download_url") val downloadUrl: String = "",
+)
+
+@Serializable
+data class AppReleasesDto(
+    val official: ReleaseInfoDto? = null,
+    val beta: ReleaseInfoDto? = null,
+)
+
+@Serializable
 data class HealthResponse(
     val status: String,
     val service: String,
     val channels: List<String> = emptyList(),
+    val releases: AppReleasesDto? = null,
 )
 
 @Serializable
