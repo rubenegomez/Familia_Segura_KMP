@@ -23,11 +23,11 @@ class Settings(BaseSettings):
     whatsapp_cloud_enabled: bool = False
     sms_enabled: bool = False
 
-    app_official_version_code: int = 3
-    app_official_version_name: str = "1.0.1"
+    app_official_version_code: int = 4
+    app_official_version_name: str = "1.0.2"
     app_official_download_url: str = "https://ellocodelpedal.duckdns.org/familia-segura.html"
-    app_beta_version_code: int = 3
-    app_beta_version_name: str = "1.0.1-beta"
+    app_beta_version_code: int = 4
+    app_beta_version_name: str = "1.0.2-beta"
     app_beta_download_url: str = "https://ellocodelpedal.duckdns.org/beta/familia-segura.html"
 
     model_config = SettingsConfigDict(
