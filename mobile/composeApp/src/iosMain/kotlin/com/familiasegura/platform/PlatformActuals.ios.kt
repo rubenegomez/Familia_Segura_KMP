@@ -7,6 +7,7 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import com.familiasegura.data.local.db.FamiliaSeguraDb
 import com.familiasegura.domain.model.GeoPoint
+import com.familiasegura.domain.model.TripRoutine
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.darwin.Darwin
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -127,12 +128,20 @@ private class IosSecureStorage : SecureStorage {
         defaults.setBool(enabled, forKey = "familia_segura_admin_mode")
     }
 
+    override fun saveTripRoutinesJson(json: String) {
+        defaults.setObject(json, forKey = "familia_segura_trip_routines_json")
+    }
+
+    override fun getTripRoutinesJson(): String? =
+        defaults.stringForKey("familia_segura_trip_routines_json")
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
         defaults.removeObjectForKey("familia_segura_emergency_name")
         defaults.removeObjectForKey("familia_segura_emergency_phone")
         defaults.removeObjectForKey("familia_segura_emergency_contacts_json")
         defaults.removeObjectForKey("familia_segura_saved_circles_json")
+        defaults.removeObjectForKey("familia_segura_trip_routines_json")
     }
 }
 
@@ -272,6 +281,11 @@ private class IosEmergencyDialer : EmergencyDialer {
     }
 }
 
+private class IosRoutineScheduler : RoutineScheduler {
+    override fun syncRoutines(routines: List<TripRoutine>) = Unit
+    override fun cancelAll() = Unit
+}
+
 actual fun provideSecureStorage(): SecureStorage = IosSecureStorage()
 
 actual fun provideLocationTracker(): LocationTracker = IosLocationTracker()
@@ -283,6 +297,8 @@ actual fun provideAlertSoundController(): AlertSoundController = IosAlertSoundSt
 actual fun provideWhatsAppShareLauncher(): WhatsAppShareLauncher = IosWhatsAppShareLauncher()
 
 actual fun provideEmergencyDialer(): EmergencyDialer = IosEmergencyDialer()
+
+actual fun provideRoutineScheduler(): RoutineScheduler = IosRoutineScheduler()
 
 actual fun initializePushNotifications() {
     // Pendiente de conectar UNUserNotificationCenter / APNs en iOS.

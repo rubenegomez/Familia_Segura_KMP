@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.cash.sqldelight.db.SqlDriver
 import com.familiasegura.domain.model.GeoPoint
+import com.familiasegura.domain.model.TripRoutine
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,25 @@ object InviteDeepLinkBridge {
     }
 }
 
+data class PendingRoutineStart(
+    val routineId: String,
+)
+
+object RoutineActionBridge {
+    private val _pending = MutableStateFlow<PendingRoutineStart?>(null)
+    val pending: StateFlow<PendingRoutineStart?> = _pending.asStateFlow()
+
+    fun requestStart(routineId: String) {
+        if (routineId.isNotBlank()) {
+            _pending.value = PendingRoutineStart(routineId)
+        }
+    }
+
+    fun consume() {
+        _pending.value = null
+    }
+}
+
 expect fun initializePushNotifications()
 
 expect fun showLocalStatusBarNotification(
@@ -145,7 +165,14 @@ interface SecureStorage {
     fun saveDismissedAlertIds(ids: Set<String>) {}
     fun isAdminModeEnabled(): Boolean = false
     fun setAdminModeEnabled(enabled: Boolean) {}
+    fun saveTripRoutinesJson(json: String) {}
+    fun getTripRoutinesJson(): String? = null
     fun clear()
+}
+
+interface RoutineScheduler {
+    fun syncRoutines(routines: List<TripRoutine>)
+    fun cancelAll()
 }
 
 interface LocationTracker {
@@ -178,6 +205,7 @@ expect fun provideGeofenceEngine(): GeofenceEngine
 expect fun provideAlertSoundController(): AlertSoundController
 expect fun provideWhatsAppShareLauncher(): WhatsAppShareLauncher
 expect fun provideEmergencyDialer(): EmergencyDialer
+expect fun provideRoutineScheduler(): RoutineScheduler
 
 @Composable
 expect fun MapPickerView(

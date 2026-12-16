@@ -19,8 +19,11 @@ import com.familiasegura.platform.InviteDeepLinkBridge
 import com.familiasegura.platform.NOTIFICATION_ID_SOS
 import com.familiasegura.platform.NotificationBridge
 import com.familiasegura.platform.PickedContact
+import com.familiasegura.platform.RoutineActionBridge
+import com.familiasegura.platform.RoutineAlarmScheduler
 import com.familiasegura.platform.SosAlarmPlayer
 import com.familiasegura.platform.SosLaunchBridge
+import com.familiasegura.platform.TripRoutineReceiver
 import com.familiasegura.platform.initializePushNotifications
 import com.familiasegura.ui.App
 
@@ -129,6 +132,12 @@ class MainActivity : ComponentActivity() {
     private fun handleWidgetIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(SosAppWidgetProvider.EXTRA_START_SOS_COUNTDOWN, false) == true) {
             SosLaunchBridge.requestSosLaunch()
+        }
+        val routineId = intent?.getStringExtra(TripRoutineReceiver.EXTRA_START_ROUTINE_ID)
+        if (!routineId.isNullOrBlank()) {
+            getSystemService(NotificationManager::class.java)
+                ?.cancel(RoutineAlarmScheduler.notificationIdFor(routineId))
+            RoutineActionBridge.requestStart(routineId)
         }
         if (intent?.getBooleanExtra("open_notifications", false) == true ||
             intent?.hasExtra("event_type") == true

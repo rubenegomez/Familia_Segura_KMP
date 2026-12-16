@@ -46,6 +46,7 @@ import com.familiasegura.app.R
 import com.familiasegura.app.SosAlarmDismissReceiver
 import com.familiasegura.data.local.db.FamiliaSeguraDb
 import com.familiasegura.domain.model.GeoPoint
+import com.familiasegura.domain.model.TripRoutine
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
@@ -100,6 +101,8 @@ actual fun requestRuntimePermissions() {
 private const val CHANNEL_ALERTS = "familia_segura_alerts_v3"
 private const val CHANNEL_SOS = "familia_segura_sos_v3"
 const val NOTIFICATION_ID_SOS = 9110
+internal const val SECURE_PREFS_NAME = "familia_segura_secure_prefs"
+internal const val KEY_TRIP_ROUTINES_JSON = "trip_routines_json"
 
 private fun ensureNotificationChannels(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -274,7 +277,7 @@ actual fun fetchCurrentLocation(onResult: (GeoPoint?) -> Unit) {
 
 private class AndroidSecureStorage(private val context: Context) : SecureStorage {
     private val prefs by lazy {
-        context.getSharedPreferences("familia_segura_secure_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     override fun saveAuthToken(token: String) {
@@ -359,6 +362,13 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
     override fun setAdminModeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ADMIN_MODE, enabled).apply()
     }
+
+    override fun saveTripRoutinesJson(json: String) {
+        prefs.edit().putString(KEY_TRIP_ROUTINES_JSON, json).apply()
+    }
+
+    override fun getTripRoutinesJson(): String? =
+        prefs.getString(KEY_TRIP_ROUTINES_JSON, null)
 
     override fun clear() {
         val currentUrl = getServerUrl()
@@ -536,6 +546,16 @@ private class AndroidEmergencyDialer(private val context: Context) : EmergencyDi
     }
 }
 
+private class AndroidRoutineScheduler(private val context: Context) : RoutineScheduler {
+    override fun syncRoutines(routines: List<TripRoutine>) {
+        RoutineAlarmScheduler.syncAll(context, routines)
+    }
+
+    override fun cancelAll() {
+        RoutineAlarmScheduler.cancelAll(context)
+    }
+}
+
 actual fun provideSecureStorage(): SecureStorage = AndroidSecureStorage(AndroidPlatformHolder.appContext)
 
 actual fun provideLocationTracker(): LocationTracker = AndroidLocationTracker(AndroidPlatformHolder.appContext)
@@ -550,6 +570,9 @@ actual fun provideWhatsAppShareLauncher(): WhatsAppShareLauncher =
 
 actual fun provideEmergencyDialer(): EmergencyDialer =
     AndroidEmergencyDialer(AndroidPlatformHolder.appContext)
+
+actual fun provideRoutineScheduler(): RoutineScheduler =
+    AndroidRoutineScheduler(AndroidPlatformHolder.appContext)
 
 @Composable
 actual fun MapPickerView(

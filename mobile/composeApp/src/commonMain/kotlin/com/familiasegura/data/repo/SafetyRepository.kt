@@ -29,10 +29,14 @@ import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.Place
 import com.familiasegura.domain.model.PlaceCategory
 import com.familiasegura.domain.model.SavedCircleAccount
+import com.familiasegura.domain.model.TripRoutine
 import com.familiasegura.domain.model.removeCircleAccount
 import com.familiasegura.domain.model.removeContact
+import com.familiasegura.domain.model.removeRoutine
+import com.familiasegura.domain.model.toggleRoutine
 import com.familiasegura.domain.model.upsertCircleAccount
 import com.familiasegura.domain.model.upsertContact
+import com.familiasegura.domain.model.upsertRoutine
 import com.familiasegura.domain.security.AdminModeAuth
 import com.familiasegura.domain.trip.SafetyEvent
 import com.familiasegura.domain.trip.SafetyState
@@ -44,6 +48,7 @@ import com.familiasegura.platform.GeofenceEngine
 import com.familiasegura.platform.LocationEventBridge
 import com.familiasegura.platform.LocationTracker
 import com.familiasegura.platform.NotificationBridge
+import com.familiasegura.platform.RoutineScheduler
 import com.familiasegura.platform.SecureStorage
 import com.familiasegura.platform.WhatsAppShareLauncher
 import com.familiasegura.platform.createDatabaseDriver
@@ -54,6 +59,7 @@ import com.familiasegura.platform.provideAlertSoundController
 import com.familiasegura.platform.provideEmergencyDialer
 import com.familiasegura.platform.provideGeofenceEngine
 import com.familiasegura.platform.provideLocationTracker
+import com.familiasegura.platform.provideRoutineScheduler
 import com.familiasegura.platform.provideSecureStorage
 import com.familiasegura.platform.provideWhatsAppShareLauncher
 import com.familiasegura.platform.requestRuntimePermissions
@@ -108,6 +114,7 @@ data class AppUiState(
     val safetyState: SafetyState = SafetyState.Idle,
     val preferences: AppPreferences = AppPreferences(),
     val emergencyContacts: List<EmergencyContact> = emptyList(),
+    val tripRoutines: List<TripRoutine> = emptyList(),
     val lastExternalLink: ExternalContactLinkDto? = null,
     val serverBaseUrl: String = ApiClient.DEFAULT_BASE_URL,
     val pendingOutboxCount: Int = 0,
@@ -128,6 +135,7 @@ class SafetyRepository(
     private val soundController: AlertSoundController = provideAlertSoundController(),
     private val whatsAppShare: WhatsAppShareLauncher = provideWhatsAppShareLauncher(),
     private val emergencyDialer: EmergencyDialer = provideEmergencyDialer(),
+    private val routineScheduler: RoutineScheduler = provideRoutineScheduler(),
 ) {
     private val db = FamiliaSeguraDb(createDatabaseDriver())
     private val queries = db.familiaSeguraQueries
@@ -167,6 +175,7 @@ class SafetyRepository(
             },
             savedCircles = loadInitialSavedCircles(),
             emergencyContacts = loadInitialEmergencyContacts(),
+            tripRoutines = loadInitialTripRoutines(),
             showTutorial = !secureStorage.hasCompletedTutorial(),
             isAdminMode = initialAdminMode,
         ),
@@ -181,7 +190,11 @@ class SafetyRepository(
         scope.launch {
             checkForAppUpdate()
         }
-        if (_uiState.value.session != null) {
+        val activeSession = _uiState.value.session
+        if (activeSession != null) {
+            routineScheduler.syncRoutines(
+                _uiState.value.tripRoutines.filter { it.circleId == activeSession.circleId },
+            )
             scope.launch {
                 flushOutboxNow()
                 syncAllInternal()
@@ -571,6 +584,9 @@ class SafetyRepository(
                 safetyState = stateMachine.state,
             )
         }
+        routineScheduler.syncRoutines(
+            _uiState.value.tripRoutines.filter { it.circleId == auth.circleId },
+        )
     }
 
     fun switchCircle(circleId: String) {
@@ -616,6 +632,9 @@ class SafetyRepository(
                 infoMessage = "Cambiaste a ${target.circleName}",
             )
         }
+        routineScheduler.syncRoutines(
+            _uiState.value.tripRoutines.filter { it.circleId == target.circleId },
+        )
         scope.launch {
             syncAllInternal()
             _uiState.update { it.copy(isLoading = false) }
@@ -901,6 +920,11 @@ class SafetyRepository(
             runCatching { api.deletePlace(placeId) }
                 .onSuccess {
                     queries.deletePlaceById(placeId)
+                    val remainingRoutines = _uiState.value.tripRoutines.filterNot { it.destPlaceId == placeId }
+                    if (remainingRoutines != _uiState.value.tripRoutines) {
+                        persistTripRoutines(remainingRoutines)
+                        _uiState.update { it.copy(tripRoutines = remainingRoutines) }
+                    }
                     syncAllInternal()
                     _uiState.update { it.copy(isLoading = false, infoMessage = "Lugar eliminado") }
                 }
@@ -908,6 +932,99 @@ class SafetyRepository(
                     _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
                 }
         }
+    }
+
+    fun isBusyWithTripOrSos(): Boolean = stateMachine.state.shouldTrackLocation
+
+    private fun loadInitialTripRoutines(): List<TripRoutine> {
+        val raw = secureStorage.getTripRoutinesJson() ?: return emptyList()
+        return runCatching { json.decodeFromString<List<TripRoutine>>(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun persistTripRoutines(routines: List<TripRoutine>) {
+        secureStorage.saveTripRoutinesJson(json.encodeToString(routines))
+        val activeCircleId = _uiState.value.session?.circleId
+        if (activeCircleId != null) {
+            routineScheduler.syncRoutines(routines.filter { it.circleId == activeCircleId })
+        } else {
+            routineScheduler.cancelAll()
+        }
+    }
+
+    fun saveTripRoutine(
+        destPlace: Place,
+        etaMinutes: Int,
+        hour: Int,
+        minute: Int,
+        daysOfWeek: Set<Int>,
+    ) {
+        val session = _uiState.value.session ?: return
+        val cleanDays = daysOfWeek.filter { it in 1..7 }.toSet()
+        if (cleanDays.isEmpty()) return
+        val routine = TripRoutine(
+            id = "rtn-${currentEpochSeconds()}-${destPlace.id.take(6)}",
+            circleId = session.circleId,
+            destPlaceId = destPlace.id,
+            destLabel = destPlace.name,
+            etaMinutes = etaMinutes.coerceIn(5, 240),
+            hour = hour.coerceIn(0, 23),
+            minute = minute.coerceIn(0, 59),
+            daysOfWeek = cleanDays,
+            enabled = true,
+        )
+        val updated = _uiState.value.tripRoutines.upsertRoutine(routine)
+        persistTripRoutines(updated)
+        _uiState.update {
+            it.copy(
+                tripRoutines = updated,
+                infoMessage = "Rutina guardada (${routine.formattedTime()})",
+            )
+        }
+    }
+
+    fun toggleTripRoutine(routineId: String, enabled: Boolean) {
+        val updated = _uiState.value.tripRoutines.toggleRoutine(routineId, enabled)
+        persistTripRoutines(updated)
+        _uiState.update { it.copy(tripRoutines = updated) }
+    }
+
+    fun deleteTripRoutine(routineId: String) {
+        val updated = _uiState.value.tripRoutines.removeRoutine(routineId)
+        persistTripRoutines(updated)
+        _uiState.update {
+            it.copy(
+                tripRoutines = updated,
+                infoMessage = "Rutina eliminada",
+            )
+        }
+    }
+
+    fun startTripFromRoutine(routineId: String) {
+        if (stateMachine.state.shouldTrackLocation) {
+            _uiState.update { it.copy(infoMessage = "Ya tenés un viaje o SOS activo") }
+            return
+        }
+        val session = _uiState.value.session ?: return
+        val routine = _uiState.value.tripRoutines.firstOrNull {
+            it.id == routineId && it.circleId == session.circleId
+        } ?: return
+        val destPlace = _uiState.value.places.firstOrNull { it.id == routine.destPlaceId }
+        if (destPlace == null) {
+            _uiState.update {
+                it.copy(errorMessage = "El destino '${routine.destLabel}' ya no existe en tus lugares frecuentes")
+            }
+            return
+        }
+        val recipientIds = _uiState.value.circle?.members
+            ?.filter { it.id != session.memberId }
+            ?.map { it.id }
+            .orEmpty()
+        startTrip(
+            originPlaceId = null,
+            destPlace = destPlace,
+            etaMinutes = routine.etaMinutes,
+            recipientIds = recipientIds,
+        )
     }
 
     fun startTrip(
@@ -1290,6 +1407,7 @@ class SafetyRepository(
         soundController.stopTone()
         locationTracker.stopTracking()
         geofenceEngine.clearAll()
+        routineScheduler.cancelAll()
         secureStorage.clear()
         queries.clearActiveTrip()
         queries.clearPlaces()

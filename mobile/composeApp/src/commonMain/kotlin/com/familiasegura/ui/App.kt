@@ -61,6 +61,7 @@ import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.trip.SafetyState
 import com.familiasegura.platform.InviteDeepLinkBridge
 import com.familiasegura.platform.NotificationBridge
+import com.familiasegura.platform.RoutineActionBridge
 import com.familiasegura.platform.SosLaunchBridge
 import com.familiasegura.ui.components.AdBannerSlot
 import com.familiasegura.ui.components.BrandShieldLogo
@@ -91,6 +92,7 @@ fun App() {
     val widgetSosTrigger by SosLaunchBridge.trigger.collectAsState()
     val openNotificationsTrigger by NotificationBridge.openNotifications.collectAsState()
     val pendingInviteCode by InviteDeepLinkBridge.pendingCode.collectAsState()
+    val pendingRoutine by RoutineActionBridge.pending.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
     var showAbout by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -141,6 +143,18 @@ fun App() {
             } else {
                 SosLaunchBridge.consumeSosLaunch()
             }
+        }
+    }
+
+    LaunchedEffect(pendingRoutine, state.session) {
+        val pending = pendingRoutine
+        if (pending != null && state.session != null) {
+            RoutineActionBridge.consume()
+            showSplash = false
+            showAbout = false
+            showNotifications = false
+            selectedTab = MainTab.HOME
+            repository.startTripFromRoutine(pending.routineId)
         }
     }
 
@@ -452,6 +466,16 @@ fun App() {
                                 onTestHealth = { repository.testHealth() },
                                 onFlushOutbox = { repository.flushOutboxNow() },
                                 onDisableAdminMode = { repository.lockAdminMode() },
+                                onSaveTripRoutine = { dest, eta, hour, minute, days ->
+                                    repository.saveTripRoutine(dest, eta, hour, minute, days)
+                                },
+                                onToggleTripRoutine = { id, enabled ->
+                                    repository.toggleTripRoutine(id, enabled)
+                                },
+                                onDeleteTripRoutine = { id ->
+                                    repository.deleteTripRoutine(id)
+                                },
+                                onGoToPlaces = { selectedTab = MainTab.PLACES },
                                 onOpenTutorial = { repository.openTutorial() },
                                 onOpenAbout = { showAbout = true },
                                 onLogout = { repository.logout() },

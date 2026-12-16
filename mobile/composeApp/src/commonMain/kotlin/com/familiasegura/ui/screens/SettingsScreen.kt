@@ -2,6 +2,8 @@ package com.familiasegura.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,10 +42,12 @@ import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.AppPreferences
+import com.familiasegura.domain.model.Place
 import com.familiasegura.platform.pickDeviceContact
 import com.familiasegura.ui.theme.LocalAccessibleMode
 import com.familiasegura.ui.theme.familiaTextFieldColors
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     state: AppUiState,
@@ -53,6 +58,10 @@ fun SettingsScreen(
     onTestHealth: () -> Unit,
     onFlushOutbox: () -> Unit,
     onDisableAdminMode: () -> Unit,
+    onSaveTripRoutine: (destPlace: Place, etaMinutes: Int, hour: Int, minute: Int, daysOfWeek: Set<Int>) -> Unit,
+    onToggleTripRoutine: (routineId: String, enabled: Boolean) -> Unit,
+    onDeleteTripRoutine: (routineId: String) -> Unit,
+    onGoToPlaces: () -> Unit,
     onOpenTutorial: () -> Unit,
     onOpenAbout: () -> Unit,
     onLogout: () -> Unit,
@@ -209,6 +218,15 @@ fun SettingsScreen(
             }
         }
 
+        TripRoutinesCard(
+            state = state,
+            btnHeight = btnHeight,
+            onSaveTripRoutine = onSaveTripRoutine,
+            onToggleTripRoutine = onToggleTripRoutine,
+            onDeleteTripRoutine = onDeleteTripRoutine,
+            onGoToPlaces = onGoToPlaces,
+        )
+
         if (AppBuildConfig.IS_BETA && state.isAdminMode) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -316,6 +334,208 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
         ) {
             Text("Cerrar sesión en este dispositivo")
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TripRoutinesCard(
+    state: AppUiState,
+    btnHeight: androidx.compose.ui.unit.Dp,
+    onSaveTripRoutine: (destPlace: Place, etaMinutes: Int, hour: Int, minute: Int, daysOfWeek: Set<Int>) -> Unit,
+    onToggleTripRoutine: (routineId: String, enabled: Boolean) -> Unit,
+    onDeleteTripRoutine: (routineId: String) -> Unit,
+    onGoToPlaces: () -> Unit,
+) {
+    val circleRoutines = remember(state.tripRoutines, state.session) {
+        state.tripRoutines.filter { it.circleId == state.session?.circleId }
+    }
+    var showNewRoutineForm by remember { mutableStateOf(false) }
+    var selectedDestId by remember(state.places) { mutableStateOf(state.places.firstOrNull()?.id) }
+    var selectedHour by remember { mutableStateOf(8) }
+    var selectedMinute by remember { mutableStateOf(0) }
+    var selectedEta by remember { mutableStateOf(25) }
+    var selectedDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5)) }
+    val dayChips = remember {
+        listOf(
+            1 to "L",
+            2 to "M",
+            3 to "X",
+            4 to "J",
+            5 to "V",
+            6 to "S",
+            7 to "D",
+        )
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Rutinas de viaje", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Te preguntamos por notificación si querés iniciar tu viaje en tus horarios habituales (sin GPS en segundo plano).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            circleRoutines.forEach { routine ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(routine.destLabel, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "${routine.formattedTime()} · ${routine.formattedDays()} · ETA ${routine.etaMinutes} min",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            Switch(
+                                checked = routine.enabled,
+                                onCheckedChange = { onToggleTripRoutine(routine.id, it) },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(onClick = { onDeleteTripRoutine(routine.id) }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Quitar rutina",
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Quitar", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.places.isEmpty()) {
+                Text(
+                    "Guardá primero al menos un lugar frecuente para programar una rutina.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(
+                    onClick = onGoToPlaces,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Text("Ir a Lugares Frecuentes")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { showNewRoutineForm = !showNewRoutineForm },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Text(if (showNewRoutineForm) "Cerrar formulario" else "Agregar rutina horaria")
+                }
+
+                if (showNewRoutineForm) {
+                    Text("Destino", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.places.forEach { place ->
+                            FilterChip(
+                                selected = selectedDestId == place.id,
+                                onClick = { selectedDestId = place.id },
+                                label = { Text(place.name) },
+                            )
+                        }
+                    }
+
+                    Text("Horario del recordatorio", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = { selectedHour = (selectedHour + 23) % 24 }) {
+                                Text("-")
+                            }
+                            Text(
+                                text = "${selectedHour.toString().padStart(2, '0')} h",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                            )
+                            OutlinedButton(onClick = { selectedHour = (selectedHour + 1) % 24 }) {
+                                Text("+")
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = { selectedMinute = (selectedMinute + 55) % 60 }) {
+                                Text("-")
+                            }
+                            Text(
+                                text = "${selectedMinute.toString().padStart(2, '0')} m",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                            )
+                            OutlinedButton(onClick = { selectedMinute = (selectedMinute + 5) % 60 }) {
+                                Text("+")
+                            }
+                        }
+                    }
+
+                    Text("Días", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        dayChips.forEach { (dayNum, label) ->
+                            val selected = dayNum in selectedDays
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    selectedDays = if (selected) selectedDays - dayNum else selectedDays + dayNum
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+
+                    Text("Tiempo estimado (ETA)", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(15, 25, 45, 60).forEach { mins ->
+                            FilterChip(
+                                selected = selectedEta == mins,
+                                onClick = { selectedEta = mins },
+                                label = { Text("$mins min") },
+                            )
+                        }
+                    }
+
+                    val destPlace = state.places.firstOrNull { it.id == selectedDestId }
+                    Button(
+                        onClick = {
+                            if (destPlace != null && selectedDays.isNotEmpty()) {
+                                onSaveTripRoutine(
+                                    destPlace,
+                                    selectedEta,
+                                    selectedHour,
+                                    selectedMinute,
+                                    selectedDays,
+                                )
+                                showNewRoutineForm = false
+                            }
+                        },
+                        enabled = destPlace != null && selectedDays.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                    ) {
+                        Text("Guardar rutina")
+                    }
+                }
+            }
         }
     }
 }
