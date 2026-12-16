@@ -201,6 +201,7 @@ fun App() {
                     },
                     onSaveServerUrl = { repository.updateServerUrl(it) },
                     onTestHealth = { repository.testHealth() },
+                    onUnlockAdminMode = { repository.unlockAdminMode(it) },
                     initialInviteCode = onboardingInviteCode,
                 )
                 return@Surface
@@ -377,6 +378,9 @@ fun App() {
                         )
                     } else if (showAbout) {
                         AboutScreen(
+                            isAdminMode = state.isAdminMode,
+                            onUnlockAdminMode = { repository.unlockAdminMode(it) },
+                            onDisableAdminMode = { repository.lockAdminMode() },
                             onOpenTutorial = { repository.openTutorial() },
                             onBack = { showAbout = false },
                             modifier = Modifier.weight(1f),
@@ -447,6 +451,7 @@ fun App() {
                                 onSaveServerUrl = { repository.updateServerUrl(it) },
                                 onTestHealth = { repository.testHealth() },
                                 onFlushOutbox = { repository.flushOutboxNow() },
+                                onDisableAdminMode = { repository.lockAdminMode() },
                                 onOpenTutorial = { repository.openTutorial() },
                                 onOpenAbout = { showAbout = true },
                                 onLogout = { repository.logout() },

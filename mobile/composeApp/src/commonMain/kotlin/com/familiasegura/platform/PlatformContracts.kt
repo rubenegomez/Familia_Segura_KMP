@@ -104,6 +104,7 @@ expect fun showLocalStatusBarNotification(
     title: String,
     body: String,
     isCritical: Boolean = false,
+    playChime: Boolean = false,
 )
 
 expect fun createDatabaseDriver(): SqlDriver
@@ -142,6 +143,8 @@ interface SecureStorage {
     fun setTutorialCompleted(completed: Boolean) {}
     fun getDismissedAlertIds(): Set<String> = emptySet()
     fun saveDismissedAlertIds(ids: Set<String>) {}
+    fun isAdminModeEnabled(): Boolean = false
+    fun setAdminModeEnabled(enabled: Boolean) {}
     fun clear()
 }
 

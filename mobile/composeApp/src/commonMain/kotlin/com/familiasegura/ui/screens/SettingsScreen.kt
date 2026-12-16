@@ -52,6 +52,7 @@ fun SettingsScreen(
     onSaveServerUrl: (String) -> Unit,
     onTestHealth: () -> Unit,
     onFlushOutbox: () -> Unit,
+    onDisableAdminMode: () -> Unit,
     onOpenTutorial: () -> Unit,
     onOpenAbout: () -> Unit,
     onLogout: () -> Unit,
@@ -208,13 +209,18 @@ fun SettingsScreen(
             }
         }
 
-        if (AppBuildConfig.ALLOW_SERVER_CONFIG) {
+        if (AppBuildConfig.IS_BETA && state.isAdminMode) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Servidor y sincronización", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Modo administrador (solo Beta)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     OutlinedTextField(
                         value = serverUrlDraft,
                         onValueChange = { serverUrlDraft = it },
@@ -246,6 +252,12 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                     ) {
                         Text("Sincronizar cola offline ahora")
+                    }
+                    TextButton(
+                        onClick = onDisableAdminMode,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Desactivar modo administrador")
                     }
                 }
             }

@@ -1,5 +1,7 @@
 package com.familiasegura.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +33,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -38,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
+import com.familiasegura.platform.currentEpochSeconds
+import com.familiasegura.ui.components.AdminPinDialog
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.theme.LocalAccessibleMode
 
@@ -49,6 +58,9 @@ private data class AboutLicenseInfo(
 
 @Composable
 fun AboutScreen(
+    isAdminMode: Boolean,
+    onUnlockAdminMode: (String) -> Boolean,
+    onDisableAdminMode: () -> Unit,
     onOpenTutorial: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -57,6 +69,9 @@ fun AboutScreen(
     val btnHeight = if (accessible) 64.dp else 48.dp
     val uriHandler = LocalUriHandler.current
     val openUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var lastTapEpochSec by remember { mutableStateOf(0L) }
+    var showPinDialog by remember { mutableStateOf(false) }
 
     val libraries = listOf(
         AboutLicenseInfo("Compose Multiplatform", "JetBrains / Google", "Apache 2.0"),
@@ -99,6 +114,22 @@ fun AboutScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(12.dp),
+                    modifier = if (AppBuildConfig.IS_BETA && !isAdminMode) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            val now = currentEpochSeconds()
+                            versionTapCount = if (now - lastTapEpochSec > 3L) 1 else versionTapCount + 1
+                            lastTapEpochSec = now
+                            if (versionTapCount >= 7) {
+                                versionTapCount = 0
+                                showPinDialog = true
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
                 ) {
                     Text(
                         text = "VERSIÓN ${AppBuildConfig.VERSION_NAME} (BUILD ${AppBuildConfig.VERSION_CODE})",
@@ -119,6 +150,27 @@ fun AboutScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
+                    }
+                    if (isAdminMode) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(
+                                    text = "Modo administrador activo",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                            TextButton(onClick = onDisableAdminMode) {
+                                Text("Desactivar")
+                            }
+                        }
                     }
                 }
             }
@@ -234,6 +286,13 @@ fun AboutScreen(
             Text("Volver")
         }
         Spacer(modifier = Modifier.height(4.dp))
+    }
+
+    if (showPinDialog && AppBuildConfig.IS_BETA) {
+        AdminPinDialog(
+            onVerifyPin = onUnlockAdminMode,
+            onDismiss = { showPinDialog = false },
+        )
     }
 }
 

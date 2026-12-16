@@ -22,6 +22,20 @@ object SosAlarmPlayer {
         return prefs.getBoolean(KEY_SOUND_ENABLED, true)
     }
 
+    fun playTravelChimeOnly(context: Context) {
+        val appCtx = context.applicationContext
+        handler.post {
+            if (activeCritical) return@post
+            stopInternal()
+            if (!isSoundEnabled(appCtx)) return@post
+            playRawOnce(
+                context = appCtx,
+                rawResId = R.raw.viaje_chime,
+                isCritical = false,
+            ) {}
+        }
+    }
+
     fun playTravelNotice(context: Context, spokenText: String) {
         val appCtx = context.applicationContext
         handler.post {

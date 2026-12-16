@@ -33,6 +33,7 @@ import com.familiasegura.domain.model.removeCircleAccount
 import com.familiasegura.domain.model.removeContact
 import com.familiasegura.domain.model.upsertCircleAccount
 import com.familiasegura.domain.model.upsertContact
+import com.familiasegura.domain.security.AdminModeAuth
 import com.familiasegura.domain.trip.SafetyEvent
 import com.familiasegura.domain.trip.SafetyState
 import com.familiasegura.domain.trip.TripStateMachine
@@ -116,6 +117,7 @@ data class AppUiState(
     val healthSummary: String? = null,
     val availableUpdate: ReleaseInfoDto? = null,
     val showTutorial: Boolean = false,
+    val isAdminMode: Boolean = false,
 )
 
 class SafetyRepository(
@@ -154,9 +156,11 @@ class SafetyRepository(
         },
     )
 
+    private val initialAdminMode = AppBuildConfig.IS_BETA && secureStorage.isAdminModeEnabled()
+
     private val _uiState = MutableStateFlow(
         AppUiState(
-            serverBaseUrl = if (AppBuildConfig.ALLOW_SERVER_CONFIG) {
+            serverBaseUrl = if (initialAdminMode) {
                 secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL
             } else {
                 ApiClient.DEFAULT_BASE_URL
@@ -164,6 +168,7 @@ class SafetyRepository(
             savedCircles = loadInitialSavedCircles(),
             emergencyContacts = loadInitialEmergencyContacts(),
             showTutorial = !secureStorage.hasCompletedTutorial(),
+            isAdminMode = initialAdminMode,
         ),
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -411,11 +416,36 @@ class SafetyRepository(
     }
 
     fun updateServerUrl(rawUrl: String) {
-        if (!AppBuildConfig.ALLOW_SERVER_CONFIG) return
+        if (!AppBuildConfig.IS_BETA || !_uiState.value.isAdminMode) return
         val trimmed = rawUrl.trim().ifEmpty { ApiClient.DEFAULT_BASE_URL }
         val normalized = if (trimmed.endsWith("/")) trimmed else "$trimmed/"
         secureStorage.saveServerUrl(normalized)
         _uiState.update { it.copy(serverBaseUrl = normalized) }
+    }
+
+    fun unlockAdminMode(pin: String): Boolean {
+        if (!AppBuildConfig.IS_BETA || !AdminModeAuth.verifyPin(pin)) return false
+        secureStorage.setAdminModeEnabled(true)
+        val savedUrl = secureStorage.getServerUrl() ?: ApiClient.DEFAULT_BASE_URL
+        _uiState.update {
+            it.copy(
+                isAdminMode = true,
+                serverBaseUrl = savedUrl,
+                infoMessage = "Modo administrador activado",
+            )
+        }
+        return true
+    }
+
+    fun lockAdminMode() {
+        secureStorage.setAdminModeEnabled(false)
+        _uiState.update {
+            it.copy(
+                isAdminMode = false,
+                serverBaseUrl = ApiClient.DEFAULT_BASE_URL,
+                infoMessage = "Modo administrador desactivado",
+            )
+        }
     }
 
     fun testHealth() {
@@ -920,6 +950,12 @@ class SafetyRepository(
                     center = active.destination,
                     radiusMeters = active.radiusMeters,
                 )
+                showLocalStatusBarNotification(
+                    title = "Viaje iniciado",
+                    body = "Se avisó a tu círculo que iniciaste viaje hacia ${active.destLabel} (ETA ${active.etaMinutes} min).",
+                    isCritical = false,
+                    playChime = true,
+                )
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -981,11 +1017,19 @@ class SafetyRepository(
             val destino = destLabel?.takeIf { it.isNotBlank() } ?: "tu destino"
             showLocalStatusBarNotification(
                 title = "Llegaste bien",
-                body = "Aviso automático enviado a tu círculo: llegaste a $destino.",
+                body = "Se avisó a tu círculo que llegaste bien a $destino.",
                 isCritical = false,
+                playChime = true,
             )
             _uiState.update { it.copy(infoMessage = "Aviso de llegada enviado") }
         }.onFailure {
+            val destino = destLabel?.takeIf { it.isNotBlank() } ?: "tu destino"
+            showLocalStatusBarNotification(
+                title = "Llegada registrada sin red",
+                body = "Llegaste a $destino. Se avisará a tu círculo en cuanto vuelva la conexión.",
+                isCritical = false,
+                playChime = true,
+            )
             outbox.enqueue(
                 endpoint = "trips/$tripId/arrive",
                 payloadJson = json.encodeToString(dto),
@@ -1252,7 +1296,11 @@ class SafetyRepository(
         queries.clearSession()
         stateMachine.dispatch(SafetyEvent.CancelTrip)
         _uiState.update {
-            AppUiState(serverBaseUrl = it.serverBaseUrl, preferences = it.preferences)
+            AppUiState(
+                serverBaseUrl = if (it.isAdminMode) it.serverBaseUrl else ApiClient.DEFAULT_BASE_URL,
+                preferences = it.preferences,
+                isAdminMode = it.isAdminMode,
+            )
         }
     }
 

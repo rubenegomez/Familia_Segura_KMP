@@ -120,6 +120,13 @@ private class IosSecureStorage : SecureStorage {
         defaults.setObject(ids.joinToString(","), forKey = "familia_segura_dismissed_alert_ids")
     }
 
+    override fun isAdminModeEnabled(): Boolean =
+        defaults.boolForKey("familia_segura_admin_mode")
+
+    override fun setAdminModeEnabled(enabled: Boolean) {
+        defaults.setBool(enabled, forKey = "familia_segura_admin_mode")
+    }
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
         defaults.removeObjectForKey("familia_segura_emergency_name")
@@ -285,6 +292,7 @@ actual fun showLocalStatusBarNotification(
     title: String,
     body: String,
     isCritical: Boolean,
+    playChime: Boolean,
 ) {
     // Pendiente de conectar UNUserNotificationCenter en iOS.
 }

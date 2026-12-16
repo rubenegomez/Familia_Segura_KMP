@@ -1,6 +1,8 @@
 package com.familiasegura.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.extractInviteCode
+import com.familiasegura.platform.currentEpochSeconds
+import com.familiasegura.ui.components.AdminPinDialog
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.theme.EmeraldDark
 import com.familiasegura.ui.theme.EmeraldLight
@@ -64,6 +69,7 @@ fun OnboardingScreen(
     onJoinCircle: (inviteCode: String, displayName: String) -> Unit,
     onSaveServerUrl: (String) -> Unit,
     onTestHealth: () -> Unit,
+    onUnlockAdminMode: (String) -> Boolean,
     initialInviteCode: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -78,6 +84,9 @@ fun OnboardingScreen(
     var inviteCode by remember { mutableStateOf(initialInviteCode.orEmpty()) }
     var showServerConfig by remember { mutableStateOf(false) }
     var serverUrlDraft by remember(state.serverBaseUrl) { mutableStateOf(state.serverBaseUrl) }
+    var headerTapCount by remember { mutableIntStateOf(0) }
+    var lastTapEpochSec by remember { mutableStateOf(0L) }
+    var showAdminPinDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialInviteCode) {
         if (!initialInviteCode.isNullOrBlank()) {
@@ -108,6 +117,22 @@ fun OnboardingScreen(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = if (AppBuildConfig.IS_BETA && !state.isAdminMode) {
+                Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    val now = currentEpochSeconds()
+                    headerTapCount = if (now - lastTapEpochSec > 3L) 1 else headerTapCount + 1
+                    lastTapEpochSec = now
+                    if (headerTapCount >= 7) {
+                        headerTapCount = 0
+                        showAdminPinDialog = true
+                    }
+                }
+            } else {
+                Modifier
+            },
         ) {
             BrandShieldLogo(size = 44.dp, inverted = true)
             Column(modifier = Modifier.weight(1f)) {
@@ -240,7 +265,7 @@ fun OnboardingScreen(
             }
         }
 
-        if (AppBuildConfig.ALLOW_SERVER_CONFIG) {
+        if (AppBuildConfig.IS_BETA && state.isAdminMode) {
             TextButton(onClick = { showServerConfig = !showServerConfig }) {
                 Text(
                     if (showServerConfig) "Ocultar configuración de servidor" else "Servidor (avanzado)",
@@ -283,6 +308,13 @@ fun OnboardingScreen(
                 }
             }
         }
+    }
+
+    if (showAdminPinDialog && AppBuildConfig.IS_BETA) {
+        AdminPinDialog(
+            onVerifyPin = onUnlockAdminMode,
+            onDismiss = { showAdminPinDialog = false },
+        )
     }
 }
 

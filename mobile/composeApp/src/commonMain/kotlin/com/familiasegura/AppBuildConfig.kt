@@ -9,7 +9,7 @@ object AppBuildConfig {
         get() = platformIsBetaBuild()
     val ADS_ENABLED: Boolean
         get() = !IS_BETA
-    val ALLOW_SERVER_CONFIG: Boolean
+    val ALLOW_ADMIN_UNLOCK: Boolean
         get() = IS_BETA
     val APP_DISPLAY_NAME: String
         get() = if (IS_BETA) "FAMILIA SEGURA BETA" else "Familia Segura"

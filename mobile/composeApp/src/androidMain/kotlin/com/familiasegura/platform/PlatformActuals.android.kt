@@ -152,6 +152,7 @@ actual fun showLocalStatusBarNotification(
     title: String,
     body: String,
     isCritical: Boolean,
+    playChime: Boolean,
 ) {
     val context = AndroidPlatformHolder.appContext
     ensureNotificationChannels(context)
@@ -215,8 +216,16 @@ actual fun showLocalStatusBarNotification(
     val notification = builder.build()
 
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    val id = if (isCritical) NOTIFICATION_ID_SOS else (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+    val id = if (isCritical) {
+        NOTIFICATION_ID_SOS
+    } else {
+        val candidate = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+        if (candidate == NOTIFICATION_ID_SOS || candidate == 4102) candidate + 1 else candidate
+    }
     manager.notify(id, notification)
+    if (!isCritical && playChime) {
+        SosAlarmPlayer.playTravelChimeOnly(context)
+    }
 }
 
 actual fun pickDeviceContact(onResult: (PickedContact?) -> Unit) {
@@ -345,15 +354,25 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         prefs.edit().putStringSet(KEY_DISMISSED_ALERT_IDS, ids.toSet()).apply()
     }
 
+    override fun isAdminModeEnabled(): Boolean = prefs.getBoolean(KEY_ADMIN_MODE, false)
+
+    override fun setAdminModeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ADMIN_MODE, enabled).apply()
+    }
+
     override fun clear() {
         val currentUrl = getServerUrl()
         val tutorialDone = hasCompletedTutorial()
+        val adminMode = isAdminModeEnabled()
         prefs.edit().clear().apply()
         if (currentUrl != null) {
             saveServerUrl(currentUrl)
         }
         if (tutorialDone) {
             setTutorialCompleted(true)
+        }
+        if (adminMode) {
+            setAdminModeEnabled(true)
         }
     }
 
@@ -406,6 +425,7 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         private const val KEY_SOUND_ENABLED = "sound_enabled_pref"
         private const val KEY_TUTORIAL_COMPLETED = "tutorial_completed_pref"
         private const val KEY_DISMISSED_ALERT_IDS = "dismissed_alert_ids_pref"
+        private const val KEY_ADMIN_MODE = "admin_mode_enabled_pref"
     }
 }
 
