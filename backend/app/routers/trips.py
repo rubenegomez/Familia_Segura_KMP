@@ -32,6 +32,7 @@ def _trip_to_out(trip: Trip) -> TripOut:
         dest_lng=trip.dest_lng,
         dest_radius_m=trip.dest_radius_m,
         dest_label=trip.dest_label,
+        is_open_destination=bool(trip.is_open_destination),
         status=trip.status,
         eta_minutes=trip.eta_minutes,
         started_at=trip.started_at,
@@ -94,6 +95,7 @@ async def start_trip(
                 detail="Lugar de origen no encontrado",
             )
 
+    is_open_destination = False
     if payload.dest_place_id:
         dest_place = db.scalar(
             select(Place).where(
@@ -110,6 +112,12 @@ async def start_trip(
         dest_lng = dest_place.lng
         dest_radius_m = dest_place.radius_m
         dest_label = payload.dest_label.strip() if payload.dest_label else dest_place.name
+    elif payload.is_open_destination:
+        is_open_destination = True
+        dest_lat = 0.0
+        dest_lng = 0.0
+        dest_radius_m = 0
+        dest_label = (payload.dest_label or "").strip() or "Destino libre"
     else:
         if payload.dest_lat is None or payload.dest_lng is None or not payload.dest_label:
             raise HTTPException(
@@ -147,6 +155,7 @@ async def start_trip(
         dest_lng=dest_lng,
         dest_radius_m=dest_radius_m,
         dest_label=dest_label,
+        is_open_destination=is_open_destination,
         status="ACTIVE",
         eta_minutes=payload.eta_minutes,
         started_at=now,
@@ -175,12 +184,17 @@ async def start_trip(
         exclude_member_id=current_member.id,
         recipient_ids=unique_recipients or None,
     )
+    start_body = (
+        f"{current_member.display_name} inició un viaje sin destino fijo (ETA {payload.eta_minutes} min)."
+        if is_open_destination and dest_label == "Destino libre"
+        else f"{current_member.display_name} salió hacia {dest_label} (ETA {payload.eta_minutes} min)."
+    )
     await dispatcher.dispatch(
         channels,
         AlertPayload(
             event_type="TRIP_STARTED",
             title=f"{current_member.display_name} inició un viaje",
-            body=f"{current_member.display_name} salió hacia {dest_label} (ETA {payload.eta_minutes} min).",
+            body=start_body,
             trip_id=trip.id,
             sender_name=current_member.display_name,
             alert_id=alert.id,
@@ -267,8 +281,15 @@ async def arrive_trip(
 
     now = datetime.now(timezone.utc)
     battery_pct = payload.battery_pct if payload and payload.battery_pct is not None else trip.last_battery_pct
-    alert_lat = payload.lat if payload and payload.lat is not None else trip.dest_lat
-    alert_lng = payload.lng if payload and payload.lng is not None else trip.dest_lng
+    if payload and payload.lat is not None and payload.lng is not None:
+        alert_lat = payload.lat
+        alert_lng = payload.lng
+    elif trip.is_open_destination:
+        alert_lat = trip.last_lat
+        alert_lng = trip.last_lng
+    else:
+        alert_lat = trip.dest_lat
+        alert_lng = trip.dest_lng
 
     trip.status = "ARRIVED"
     trip.arrived_at = now
@@ -296,12 +317,17 @@ async def arrive_trip(
         exclude_member_id=current_member.id,
         recipient_ids=recipient_ids or None,
     )
+    arrived_body = (
+        f"{current_member.display_name} avisó que llegó bien."
+        if trip.is_open_destination and trip.dest_label == "Destino libre"
+        else f"{current_member.display_name} llegó bien a {trip.dest_label}."
+    )
     await dispatcher.dispatch(
         channels,
         AlertPayload(
             event_type="ARRIVED",
             title=f"{current_member.display_name} llegó bien",
-            body=f"{current_member.display_name} llegó bien a {trip.dest_label}.",
+            body=arrived_body,
             trip_id=trip.id,
             sender_name=current_member.display_name,
             lat=alert_lat,

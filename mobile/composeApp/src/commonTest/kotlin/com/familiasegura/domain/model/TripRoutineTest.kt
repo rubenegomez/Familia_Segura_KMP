@@ -1,7 +1,9 @@
 package com.familiasegura.domain.model
 
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -99,5 +101,65 @@ class TripRoutineTest {
                 timeZone = TimeZone.UTC,
             ),
         )
+    }
+
+    @Test
+    fun computesEveryNDaysCrossingWeeksAndFormatsLabel() {
+        // Anchor: Tuesday 2026-12-22 (Mar, Jue, Sáb, Lun...)
+        val anchorTuesday = LocalDate(2026, 12, 22).toEpochDays().toLong()
+        val routine = TripRoutine(
+            id = "r-alt",
+            circleId = "c1",
+            destPlaceId = "p1",
+            destLabel = "Trabajo",
+            hour = 8,
+            minute = 0,
+            daysOfWeek = emptySet(),
+            repeatMode = RoutineRepeatMode.EVERY_N_DAYS,
+            intervalDays = 2,
+            anchorEpochDay = anchorTuesday,
+        )
+        assertEquals("Día por medio", routine.formattedDays())
+        assertEquals("Cada 3 días", routine.copy(intervalDays = 3).formattedDays())
+
+        // On Tuesday morning before 08:00 -> triggers Tuesday 22
+        val tuesdayMorning = Instant.parse("2026-12-22T07:00:00Z").toEpochMilliseconds()
+        assertEquals(
+            Instant.parse("2026-12-22T08:00:00Z").toEpochMilliseconds(),
+            computeNextTriggerEpochMillis(routine, tuesdayMorning, TimeZone.UTC),
+        )
+
+        // On Tuesday after 08:00 -> triggers Thursday 24
+        val tuesdayAfternoon = Instant.parse("2026-12-22T10:00:00Z").toEpochMilliseconds()
+        assertEquals(
+            Instant.parse("2026-12-24T08:00:00Z").toEpochMilliseconds(),
+            computeNextTriggerEpochMillis(routine, tuesdayAfternoon, TimeZone.UTC),
+        )
+
+        // On Sunday 27 (odd day after Sat 26) -> next is Monday 28 (alternates week!)
+        val sundayMorning = Instant.parse("2026-12-27T07:00:00Z").toEpochMilliseconds()
+        assertEquals(
+            Instant.parse("2026-12-28T08:00:00Z").toEpochMilliseconds(),
+            computeNextTriggerEpochMillis(routine, sundayMorning, TimeZone.UTC),
+        )
+
+        // Future anchor -> waits until anchor day
+        val mondayBefore = Instant.parse("2026-12-21T07:00:00Z").toEpochMilliseconds()
+        assertEquals(
+            Instant.parse("2026-12-22T08:00:00Z").toEpochMilliseconds(),
+            computeNextTriggerEpochMillis(routine, mondayBefore, TimeZone.UTC),
+        )
+    }
+
+    @Test
+    fun deserializesLegacyRoutineJsonWithoutRepeatFields() {
+        val json = Json { ignoreUnknownKeys = true }
+        val legacyJson = """
+            {"id":"r-old","circleId":"c1","destPlaceId":"p1","destLabel":"Casa","etaMinutes":25,"hour":18,"minute":30,"daysOfWeek":[1,2,3,4,5],"enabled":true}
+        """.trimIndent()
+        val parsed = json.decodeFromString<TripRoutine>(legacyJson)
+        assertEquals(RoutineRepeatMode.WEEKLY, parsed.repeatMode)
+        assertEquals(2, parsed.intervalDays)
+        assertNull(parsed.anchorEpochDay)
     }
 }

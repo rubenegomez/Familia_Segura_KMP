@@ -36,9 +36,7 @@ object RoutineAlarmScheduler {
         val newScheduledIds = mutableSetOf<String>()
         routines.filter { it.enabled }.forEach { routine ->
             val triggerAt = computeNextTriggerEpochMillis(
-                hour = routine.hour,
-                minute = routine.minute,
-                daysOfWeek = routine.daysOfWeek,
+                routine = routine,
                 nowEpochMillis = nowMillis,
             )
             if (triggerAt != null) {

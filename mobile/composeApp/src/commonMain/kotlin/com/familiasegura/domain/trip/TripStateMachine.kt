@@ -27,6 +27,8 @@ sealed interface SafetyState {
         val tripId: String,
         val destLabel: String,
         val arrivedAtEpochSec: Long,
+        val arrivedPoint: GeoPoint? = null,
+        val wasOpenDestination: Boolean = false,
     ) : SafetyState {
         override val shouldTrackLocation: Boolean = false
     }
@@ -95,47 +97,65 @@ class TripStateMachine(
 
             is SafetyEvent.LocationSample -> when (current) {
                 is SafetyState.TripActive -> {
-                    val dwell = dwellEvaluator.evaluate(
-                        current = event.point,
-                        destination = current.trip.destination,
-                        radiusMeters = current.trip.radiusMeters,
-                        nowEpochSec = event.nowEpochSec,
-                    )
-                    if (dwell.confirmedArrived) {
-                        dwellEvaluator.reset()
-                        SafetyState.TripArrived(
-                            tripId = current.trip.id,
-                            destLabel = current.trip.destLabel,
-                            arrivedAtEpochSec = event.nowEpochSec,
-                        )
-                    } else {
+                    if (current.trip.isOpenDestination) {
                         current.copy(
-                            dwellElapsedSec = dwell.elapsedSeconds,
                             lastSample = event.point,
                             lastBatteryPct = event.batteryPct,
                         )
+                    } else {
+                        val dwell = dwellEvaluator.evaluate(
+                            current = event.point,
+                            destination = current.trip.destination,
+                            radiusMeters = current.trip.radiusMeters,
+                            nowEpochSec = event.nowEpochSec,
+                        )
+                        if (dwell.confirmedArrived) {
+                            dwellEvaluator.reset()
+                            SafetyState.TripArrived(
+                                tripId = current.trip.id,
+                                destLabel = current.trip.destLabel,
+                                arrivedAtEpochSec = event.nowEpochSec,
+                                arrivedPoint = event.point,
+                                wasOpenDestination = false,
+                            )
+                        } else {
+                            current.copy(
+                                dwellElapsedSec = dwell.elapsedSeconds,
+                                lastSample = event.point,
+                                lastBatteryPct = event.batteryPct,
+                            )
+                        }
                     }
                 }
 
                 is SafetyState.TripOverdue -> {
-                    val dwell = dwellEvaluator.evaluate(
-                        current = event.point,
-                        destination = current.trip.destination,
-                        radiusMeters = current.trip.radiusMeters,
-                        nowEpochSec = event.nowEpochSec,
-                    )
-                    if (dwell.confirmedArrived) {
-                        dwellEvaluator.reset()
-                        SafetyState.TripArrived(
-                            tripId = current.trip.id,
-                            destLabel = current.trip.destLabel,
-                            arrivedAtEpochSec = event.nowEpochSec,
-                        )
-                    } else {
+                    if (current.trip.isOpenDestination) {
                         current.copy(
                             lastSample = event.point,
                             lastBatteryPct = event.batteryPct,
                         )
+                    } else {
+                        val dwell = dwellEvaluator.evaluate(
+                            current = event.point,
+                            destination = current.trip.destination,
+                            radiusMeters = current.trip.radiusMeters,
+                            nowEpochSec = event.nowEpochSec,
+                        )
+                        if (dwell.confirmedArrived) {
+                            dwellEvaluator.reset()
+                            SafetyState.TripArrived(
+                                tripId = current.trip.id,
+                                destLabel = current.trip.destLabel,
+                                arrivedAtEpochSec = event.nowEpochSec,
+                                arrivedPoint = event.point,
+                                wasOpenDestination = false,
+                            )
+                        } else {
+                            current.copy(
+                                lastSample = event.point,
+                                lastBatteryPct = event.batteryPct,
+                            )
+                        }
                     }
                 }
 
@@ -177,6 +197,8 @@ class TripStateMachine(
                         tripId = current.trip.id,
                         destLabel = current.trip.destLabel,
                         arrivedAtEpochSec = event.nowEpochSec,
+                        arrivedPoint = current.lastSample,
+                        wasOpenDestination = current.trip.isOpenDestination,
                     )
                 }
 
@@ -186,6 +208,8 @@ class TripStateMachine(
                         tripId = current.trip.id,
                         destLabel = current.trip.destLabel,
                         arrivedAtEpochSec = event.nowEpochSec,
+                        arrivedPoint = current.lastSample,
+                        wasOpenDestination = current.trip.isOpenDestination,
                     )
                 }
 

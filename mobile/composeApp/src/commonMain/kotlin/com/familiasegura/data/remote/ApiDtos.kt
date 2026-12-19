@@ -153,6 +153,7 @@ data class TripStartDto(
     @SerialName("dest_lng") val destLng: Double? = null,
     @SerialName("dest_radius_m") val destRadiusM: Int = 150,
     @SerialName("dest_label") val destLabel: String? = null,
+    @SerialName("is_open_destination") val isOpenDestination: Boolean = false,
     @SerialName("eta_minutes") val etaMinutes: Int,
     @SerialName("recipient_member_ids") val recipientMemberIds: List<String> = emptyList(),
 )
@@ -183,6 +184,7 @@ data class TripDto(
     @SerialName("dest_lng") val destLng: Double,
     @SerialName("dest_radius_m") val destRadiusM: Int,
     @SerialName("dest_label") val destLabel: String,
+    @SerialName("is_open_destination") val isOpenDestination: Boolean = false,
     val status: String,
     @SerialName("eta_minutes") val etaMinutes: Int,
     @SerialName("started_at") val startedAt: String,

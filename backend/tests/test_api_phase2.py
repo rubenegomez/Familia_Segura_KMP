@@ -671,3 +671,56 @@ def test_fcm_channels_are_deduplicated_on_upsert_and_dispatch(harness: ApiHarnes
     assert r_patch.status_code == 200
     fcm_channels = [ch for ch in r_patch.json()["channels"] if ch["channel_type"] == "FCM"]
     assert len(fcm_channels) == 1
+
+
+def test_open_destination_trip_lifecycle_uses_gps_and_not_zero_coords(harness: ApiHarness) -> None:
+    c = harness.client
+    admin = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Familia Libre", "display_name": "Rubén", "fcm_token": "fcm-ruben"},
+    ).json()
+    m1 = c.post(
+        "/api/familia/circles/join",
+        json={"invite_code": admin["invite_code"], "display_name": "Ana", "fcm_token": "fcm-ana"},
+    ).json()
+
+    r_start = c.post(
+        "/api/familia/trips",
+        headers=_auth_header(admin["auth_token"]),
+        json={"is_open_destination": True, "eta_minutes": 45},
+    )
+    assert r_start.status_code == 201
+    trip = r_start.json()
+    assert trip["is_open_destination"] is True
+    assert trip["dest_label"] == "Destino libre"
+    assert trip["dest_radius_m"] == 0
+
+    started = [d for d in harness.fcm.deliveries if d[2].event_type == "TRIP_STARTED"]
+    assert len(started) == 1
+    assert started[0][0] == m1["member_id"]
+    assert "sin destino fijo" in started[0][2].body
+
+    r_hb = c.post(
+        f"/api/familia/trips/{trip['id']}/heartbeat",
+        headers=_auth_header(admin["auth_token"]),
+        json={"lat": -31.4201, "lng": -64.1888, "accuracy_m": 12.0, "battery_pct": 77},
+    )
+    assert r_hb.status_code == 200
+
+    # Llegada sin coords explícitas debe usar el último GPS del heartbeat y no (0.0, 0.0)
+    r_arr = c.post(
+        f"/api/familia/trips/{trip['id']}/arrive",
+        headers=_auth_header(admin["auth_token"]),
+        json={},
+    )
+    assert r_arr.status_code == 200
+    arr_data = r_arr.json()
+    assert arr_data["status"] == "ARRIVED"
+    assert arr_data["last_lat"] is None
+    assert arr_data["last_lng"] is None
+
+    arrived = [d for d in harness.fcm.deliveries if d[2].event_type == "ARRIVED"]
+    assert len(arrived) == 1
+    assert arrived[0][2].lat == pytest.approx(-31.4201)
+    assert arrived[0][2].lng == pytest.approx(-64.1888)
+    assert "avisó que llegó bien" in arrived[0][2].body

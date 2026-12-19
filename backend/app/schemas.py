@@ -117,6 +117,7 @@ class TripStartRequest(BaseModel):
     dest_lng: float | None = Field(default=None, ge=-180.0, le=180.0)
     dest_radius_m: int = Field(default=150, ge=50, le=2000)
     dest_label: str | None = Field(default=None, min_length=1, max_length=120)
+    is_open_destination: bool = False
     eta_minutes: int = Field(..., ge=5, le=360)
     recipient_member_ids: list[str] = Field(default_factory=list)
 
@@ -146,6 +147,7 @@ class TripOut(BaseModel):
     dest_lng: float
     dest_radius_m: int
     dest_label: str
+    is_open_destination: bool = False
     status: str
     eta_minutes: int
     started_at: datetime

@@ -128,6 +128,7 @@ class Trip(Base):
     dest_lng: Mapped[float] = mapped_column(Float, nullable=False)
     dest_radius_m: Mapped[int] = mapped_column(Integer, default=150, nullable=False)
     dest_label: Mapped[str] = mapped_column(String(120), nullable=False)
+    is_open_destination: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     status: Mapped[str] = mapped_column(
         String(16), default="ACTIVE", index=True, nullable=False

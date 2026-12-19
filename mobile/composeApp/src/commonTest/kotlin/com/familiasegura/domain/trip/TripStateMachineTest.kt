@@ -118,4 +118,33 @@ class TripStateMachineTest {
         val arrived = assertIs<SafetyState.TripArrived>(sm.state)
         assertEquals("t-over", arrived.tripId)
     }
+
+    @Test
+    fun openDestinationTripNeverAutoArrivesAtZeroCoordsAndSavesManualPoint() {
+        val sm = TripStateMachine(DwellEvaluator(dwellSeconds = 150L))
+        val openTrip = ActiveTripState(
+            id = "t-open",
+            destLabel = "Destino libre",
+            destination = GeoPoint(0.0, 0.0),
+            radiusMeters = 0,
+            etaMinutes = 60,
+            startedAtEpochSec = 1000L,
+            etaAtEpochSec = 4600L,
+            isOpenDestination = true,
+        )
+        sm.dispatch(SafetyEvent.StartTrip(openTrip))
+        sm.dispatch(SafetyEvent.LocationSample(GeoPoint(0.0, 0.0), batteryPct = 80, nowEpochSec = 1100L))
+        sm.dispatch(SafetyEvent.LocationSample(GeoPoint(0.0, 0.0), batteryPct = 79, nowEpochSec = 1400L))
+        assertIs<SafetyState.TripActive>(sm.state)
+
+        val arrivedGps = GeoPoint(-31.4201, -64.1888)
+        sm.dispatch(SafetyEvent.LocationSample(arrivedGps, batteryPct = 78, nowEpochSec = 1500L))
+        sm.dispatch(SafetyEvent.ManualMarkArrived(nowEpochSec = 1520L))
+
+        val arrived = assertIs<SafetyState.TripArrived>(sm.state)
+        assertEquals("t-open", arrived.tripId)
+        assertTrue(arrived.wasOpenDestination)
+        assertEquals(arrivedGps, arrived.arrivedPoint)
+        assertFalse(arrived.shouldTrackLocation)
+    }
 }

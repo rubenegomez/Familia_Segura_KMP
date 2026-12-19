@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -31,7 +33,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,12 +64,15 @@ import kotlinx.coroutines.launch
 fun PlacesScreen(
     state: AppUiState,
     onCreatePlace: (name: String, category: PlaceCategory, point: GeoPoint, radiusMeters: Int) -> Unit,
+    onUpdatePlace: (placeId: String, name: String, category: PlaceCategory, point: GeoPoint, radiusMeters: Int) -> Unit,
     onDeletePlace: (placeId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accessible = LocalAccessibleMode.current
     val btnHeight = if (accessible) 64.dp else 48.dp
+    val scrollState = rememberScrollState()
 
+    var editingPlaceId by remember { mutableStateOf<String?>(null) }
     var center by remember { mutableStateOf(GeoPoint(-34.603722, -58.381592)) }
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(PlaceCategory.HOME) }
@@ -120,16 +127,49 @@ fun PlacesScreen(
     }
 
     LaunchedEffect(Unit) {
-        centerOnCurrentLocation()
+        if (editingPlaceId == null) {
+            centerOnCurrentLocation()
+        }
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Lugares frecuentes (OpenFreeMap)", style = MaterialTheme.typography.titleLarge)
+
+        if (editingPlaceId != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Editando lugar guardado",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            editingPlaceId = null
+                            name = ""
+                            category = PlaceCategory.HOME
+                            radiusMeters = 150
+                            locationStatus = null
+                        },
+                    ) {
+                        Text("Cancelar")
+                    }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -280,7 +320,7 @@ fun PlacesScreen(
 
         Text("Radio de geocerca", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(100, 150, 250, 500).forEach { r ->
+            listOf(50, 75, 100, 150, 250, 500).forEach { r ->
                 FilterChip(
                     selected = radiusMeters == r,
                     onClick = { radiusMeters = r },
@@ -288,22 +328,53 @@ fun PlacesScreen(
                 )
             }
         }
+        if (radiusMeters < 100) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "En interiores el GPS puede oscilar 20–50 m. Si no registra la llegada automática, probá 100 o 150 m.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+        }
 
         Button(
             onClick = {
-                onCreatePlace(name, category, center, radiusMeters)
+                val activeEditId = editingPlaceId
+                if (activeEditId != null) {
+                    onUpdatePlace(activeEditId, name, category, center, radiusMeters)
+                    editingPlaceId = null
+                } else {
+                    onCreatePlace(name, category, center, radiusMeters)
+                }
                 name = ""
+                radiusMeters = 150
+                locationStatus = null
             },
             enabled = !state.isLoading && name.isNotBlank(),
             modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
         ) {
-            Text("Guardar lugar frecuente")
+            Text(if (editingPlaceId != null) "Guardar cambios" else "Guardar lugar frecuente")
         }
 
         if (state.places.isNotEmpty()) {
             Text("Guardados (${state.places.size})", style = MaterialTheme.typography.titleMedium)
             state.places.forEach { place ->
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (editingPlaceId == place.id) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -316,7 +387,30 @@ fun PlacesScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                        IconButton(onClick = { onDeletePlace(place.id) }) {
+                        IconButton(
+                            onClick = {
+                                editingPlaceId = place.id
+                                name = place.name
+                                category = place.category
+                                center = place.location
+                                radiusMeters = place.radiusMeters
+                                locationStatus = "Editando: ${place.name}"
+                                searchScope.launch {
+                                    scrollState.animateScrollTo(0)
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Editar lugar")
+                        }
+                        IconButton(
+                            onClick = {
+                                if (editingPlaceId == place.id) {
+                                    editingPlaceId = null
+                                    name = ""
+                                }
+                                onDeletePlace(place.id)
+                            },
+                        ) {
                             Icon(Icons.Default.Delete, contentDescription = "Eliminar lugar")
                         }
                     }

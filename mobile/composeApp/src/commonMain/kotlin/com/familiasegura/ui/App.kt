@@ -406,8 +406,11 @@ fun App() {
                         when (selectedTab) {
                             MainTab.HOME -> HomeTripScreen(
                                 state = state,
-                                onStartTrip = { originId, dest, eta, recipients ->
-                                    repository.startTrip(originId, dest, eta, recipients)
+                                onStartTrip = { originId, dest, freeLabel, eta, recipients ->
+                                    repository.startTrip(originId, dest, freeLabel, eta, recipients)
+                                },
+                                onSaveArrivedPlace = { name, cat, pt, radius ->
+                                    repository.createPlace(name, cat, pt, radius)
                                 },
                                 onMarkArrived = { repository.markArrivedManually() },
                                 onCancelTrip = { repository.cancelTrip() },
@@ -421,6 +424,9 @@ fun App() {
                                 state = state,
                                 onCreatePlace = { name, cat, pt, radius ->
                                     repository.createPlace(name, cat, pt, radius)
+                                },
+                                onUpdatePlace = { placeId, name, cat, pt, radius ->
+                                    repository.updatePlace(placeId, name, cat, pt, radius)
                                 },
                                 onDeletePlace = { repository.deletePlace(it) },
                                 modifier = Modifier.weight(1f),
@@ -469,8 +475,17 @@ fun App() {
                                 onTestHealth = { repository.testHealth() },
                                 onFlushOutbox = { repository.flushOutboxNow() },
                                 onDisableAdminMode = { repository.lockAdminMode() },
-                                onSaveTripRoutine = { dest, eta, hour, minute, days ->
-                                    repository.saveTripRoutine(dest, eta, hour, minute, days)
+                                onSaveTripRoutine = { dest, eta, hour, minute, mode, days, intervalDays, anchorEpochDay ->
+                                    repository.saveTripRoutine(
+                                        destPlace = dest,
+                                        etaMinutes = eta,
+                                        hour = hour,
+                                        minute = minute,
+                                        repeatMode = mode,
+                                        daysOfWeek = days,
+                                        intervalDays = intervalDays,
+                                        anchorEpochDay = anchorEpochDay,
+                                    )
                                 },
                                 onToggleTripRoutine = { id, enabled ->
                                     repository.toggleTripRoutine(id, enabled)

@@ -13,6 +13,7 @@ import com.familiasegura.data.remote.ExternalContactLinkDto
 import com.familiasegura.data.remote.JoinCircleDto
 import com.familiasegura.data.remote.PlaceCreateDto
 import com.familiasegura.data.remote.PlaceDto
+import com.familiasegura.data.remote.PlaceUpdateDto
 import com.familiasegura.data.remote.ReleaseInfoDto
 import com.familiasegura.data.remote.SosAckDto
 import com.familiasegura.data.remote.SosCancelDto
@@ -28,8 +29,10 @@ import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.Place
 import com.familiasegura.domain.model.PlaceCategory
+import com.familiasegura.domain.model.RoutineRepeatMode
 import com.familiasegura.domain.model.SavedCircleAccount
 import com.familiasegura.domain.model.TripRoutine
+import com.familiasegura.domain.model.formatEtaLabel
 import com.familiasegura.domain.model.removeCircleAccount
 import com.familiasegura.domain.model.removeContact
 import com.familiasegura.domain.model.removeRoutine
@@ -224,14 +227,17 @@ class SafetyRepository(
                 etaMinutes = activeRow.eta_minutes.toInt(),
                 startedAtEpochSec = activeRow.started_at_epoch_sec,
                 etaAtEpochSec = activeRow.eta_at_epoch_sec,
+                isOpenDestination = activeRow.dest_radius_m <= 0L,
             )
             stateMachine.dispatch(SafetyEvent.StartTrip(activeTrip))
             locationTracker.startTracking(activeTrip.id)
-            geofenceEngine.registerDestination(
-                placeId = activeTrip.id,
-                center = activeTrip.destination,
-                radiusMeters = activeTrip.radiusMeters,
-            )
+            if (!activeTrip.isOpenDestination) {
+                geofenceEngine.registerDestination(
+                    placeId = activeTrip.id,
+                    center = activeTrip.destination,
+                    radiusMeters = activeTrip.radiusMeters,
+                )
+            }
         }
 
         var migratedCircles = _uiState.value.savedCircles
@@ -914,6 +920,43 @@ class SafetyRepository(
         }
     }
 
+    fun updatePlace(
+        placeId: String,
+        name: String,
+        category: PlaceCategory,
+        point: GeoPoint,
+        radiusMeters: Int,
+    ) {
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val cleanName = name.trim()
+            runCatching {
+                api.updatePlace(
+                    placeId = placeId,
+                    dto = PlaceUpdateDto(
+                        name = cleanName,
+                        category = category.name,
+                        lat = point.lat,
+                        lng = point.lng,
+                        radiusM = radiusMeters,
+                    ),
+                )
+            }.onSuccess { updatedDto ->
+                val updatedRoutines = _uiState.value.tripRoutines.map { routine ->
+                    if (routine.destPlaceId == placeId) routine.copy(destLabel = updatedDto.name) else routine
+                }
+                if (updatedRoutines != _uiState.value.tripRoutines) {
+                    persistTripRoutines(updatedRoutines)
+                    _uiState.update { it.copy(tripRoutines = updatedRoutines) }
+                }
+                syncAllInternal()
+                _uiState.update { it.copy(isLoading = false, infoMessage = "Lugar actualizado") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+            }
+        }
+    }
+
     fun deletePlace(placeId: String) {
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -956,28 +999,34 @@ class SafetyRepository(
         etaMinutes: Int,
         hour: Int,
         minute: Int,
+        repeatMode: RoutineRepeatMode = RoutineRepeatMode.WEEKLY,
         daysOfWeek: Set<Int>,
+        intervalDays: Int = 2,
+        anchorEpochDay: Long? = null,
     ) {
         val session = _uiState.value.session ?: return
         val cleanDays = daysOfWeek.filter { it in 1..7 }.toSet()
-        if (cleanDays.isEmpty()) return
+        if (repeatMode == RoutineRepeatMode.WEEKLY && cleanDays.isEmpty()) return
         val routine = TripRoutine(
             id = "rtn-${currentEpochSeconds()}-${destPlace.id.take(6)}",
             circleId = session.circleId,
             destPlaceId = destPlace.id,
             destLabel = destPlace.name,
-            etaMinutes = etaMinutes.coerceIn(5, 240),
+            etaMinutes = etaMinutes.coerceIn(5, 360),
             hour = hour.coerceIn(0, 23),
             minute = minute.coerceIn(0, 59),
             daysOfWeek = cleanDays,
             enabled = true,
+            repeatMode = repeatMode,
+            intervalDays = intervalDays.coerceIn(2, 30),
+            anchorEpochDay = if (repeatMode == RoutineRepeatMode.EVERY_N_DAYS) anchorEpochDay else null,
         )
         val updated = _uiState.value.tripRoutines.upsertRoutine(routine)
         persistTripRoutines(updated)
         _uiState.update {
             it.copy(
                 tripRoutines = updated,
-                infoMessage = "Rutina guardada (${routine.formattedTime()})",
+                infoMessage = "Rutina guardada (${routine.formattedTime()} · ${routine.formattedDays()})",
             )
         }
     }
@@ -1022,6 +1071,7 @@ class SafetyRepository(
         startTrip(
             originPlaceId = null,
             destPlace = destPlace,
+            freeDestLabel = null,
             etaMinutes = routine.etaMinutes,
             recipientIds = recipientIds,
         )
@@ -1029,20 +1079,28 @@ class SafetyRepository(
 
     fun startTrip(
         originPlaceId: String?,
-        destPlace: Place,
+        destPlace: Place?,
+        freeDestLabel: String? = null,
         etaMinutes: Int,
         recipientIds: List<String>,
     ) {
         requestRuntimePermissions()
+        val isOpen = destPlace == null
+        val resolvedLabel = if (isOpen) {
+            freeDestLabel?.trim().orEmpty().ifEmpty { "Destino libre" }
+        } else {
+            destPlace!!.name
+        }
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             runCatching {
                 api.startTrip(
                     TripStartDto(
                         originPlaceId = originPlaceId,
-                        destPlaceId = destPlace.id,
-                        destLabel = destPlace.name,
-                        etaMinutes = etaMinutes,
+                        destPlaceId = destPlace?.id,
+                        destLabel = resolvedLabel,
+                        isOpenDestination = isOpen,
+                        etaMinutes = etaMinutes.coerceIn(5, 360),
                         recipientMemberIds = recipientIds,
                     ),
                 )
@@ -1053,7 +1111,7 @@ class SafetyRepository(
                     dest_label = active.destLabel,
                     dest_lat = active.destination.lat,
                     dest_lng = active.destination.lng,
-                    dest_radius_m = active.radiusMeters.toLong(),
+                    dest_radius_m = if (active.isOpenDestination) 0L else active.radiusMeters.toLong(),
                     status = dto.status,
                     eta_minutes = active.etaMinutes.toLong(),
                     started_at_epoch_sec = active.startedAtEpochSec,
@@ -1062,14 +1120,22 @@ class SafetyRepository(
                 )
                 val next = stateMachine.dispatch(SafetyEvent.StartTrip(active))
                 locationTracker.startTracking(active.id)
-                geofenceEngine.registerDestination(
-                    placeId = active.id,
-                    center = active.destination,
-                    radiusMeters = active.radiusMeters,
-                )
+                if (!active.isOpenDestination) {
+                    geofenceEngine.registerDestination(
+                        placeId = active.id,
+                        center = active.destination,
+                        radiusMeters = active.radiusMeters,
+                    )
+                }
+                val etaText = formatEtaLabel(active.etaMinutes)
+                val startBody = if (active.isOpenDestination && active.destLabel == "Destino libre") {
+                    "Se avisó a tu círculo que iniciaste un viaje sin destino fijo (ETA $etaText)."
+                } else {
+                    "Se avisó a tu círculo que iniciaste viaje hacia ${active.destLabel} (ETA $etaText)."
+                }
                 showLocalStatusBarNotification(
                     title = "Viaje iniciado",
-                    body = "Se avisó a tu círculo que iniciaste viaje hacia ${active.destLabel} (ETA ${active.etaMinutes} min).",
+                    body = startBody,
                     isCritical = false,
                     playChime = true,
                 )
@@ -1077,7 +1143,11 @@ class SafetyRepository(
                     it.copy(
                         isLoading = false,
                         safetyState = next,
-                        infoMessage = "Viaje iniciado hacia ${active.destLabel}",
+                        infoMessage = if (active.isOpenDestination && active.destLabel == "Destino libre") {
+                            "Viaje libre iniciado"
+                        } else {
+                            "Viaje iniciado hacia ${active.destLabel}"
+                        },
                     )
                 }
             }.onFailure { err ->
@@ -1372,14 +1442,32 @@ class SafetyRepository(
                 val loc = st.lastSample?.let {
                     " Ubicación actual: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
                 } ?: ""
-                "[Familia Segura] Hola, soy $name ($circleName). Salí hacia ${st.trip.destLabel} (ETA ${st.trip.etaMinutes} min).$loc"
+                val etaText = formatEtaLabel(st.trip.etaMinutes)
+                if (st.trip.isOpenDestination && st.trip.destLabel == "Destino libre") {
+                    "[Familia Segura] Hola, soy $name ($circleName). Salí en viaje libre (ETA $etaText).$loc"
+                } else {
+                    "[Familia Segura] Hola, soy $name ($circleName). Salí hacia ${st.trip.destLabel} (ETA $etaText).$loc"
+                }
             }
 
             is SafetyState.TripOverdue -> {
-                "[Familia Segura] Hola, soy $name ($circleName). Mi viaje hacia ${st.trip.destLabel} superó el tiempo estimado."
+                if (st.trip.isOpenDestination && st.trip.destLabel == "Destino libre") {
+                    "[Familia Segura] Hola, soy $name ($circleName). Mi viaje libre superó el tiempo estimado."
+                } else {
+                    "[Familia Segura] Hola, soy $name ($circleName). Mi viaje hacia ${st.trip.destLabel} superó el tiempo estimado."
+                }
             }
 
-            is SafetyState.TripArrived -> "[Familia Segura] Hola, soy $name ($circleName). ¡Ya llegué bien a ${st.destLabel}!"
+            is SafetyState.TripArrived -> {
+                val loc = st.arrivedPoint?.let {
+                    " Ubicación: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
+                } ?: ""
+                if (st.wasOpenDestination && st.destLabel == "Destino libre") {
+                    "[Familia Segura] Hola, soy $name ($circleName). ¡Ya llegué bien!$loc"
+                } else {
+                    "[Familia Segura] Hola, soy $name ($circleName). ¡Ya llegué bien a ${st.destLabel}!$loc"
+                }
+            }
             else -> "[Familia Segura] Hola, soy $name ($circleName)."
         }
         whatsAppShare.shareText(msg)
@@ -1442,6 +1530,7 @@ class SafetyRepository(
             startedAtEpochSec = startSec,
             etaAtEpochSec = etaSec,
             recipientIds = recipientIds,
+            isOpenDestination = isOpenDestination || destRadiusM <= 0,
         )
     }
 

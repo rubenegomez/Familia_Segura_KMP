@@ -71,6 +71,7 @@ data class ActiveTripState(
     val startedAtEpochSec: Long,
     val etaAtEpochSec: Long,
     val recipientIds: List<String> = emptyList(),
+    val isOpenDestination: Boolean = false,
 )
 
 @Serializable

@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -43,10 +43,23 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expi
 
 
 def init_db(target_engine: Engine | None = None) -> None:
-    """Crea las tablas registradas en Base."""
+    """Crea las tablas registradas en Base y aplica migraciones SQLite mínimas."""
     from app import models  # noqa: F401
 
-    Base.metadata.create_all(bind=target_engine or engine)
+    eng = target_engine or engine
+    Base.metadata.create_all(bind=eng)
+    if str(eng.url).startswith("sqlite"):
+        with eng.begin() as conn:
+            cols = {
+                row[1]
+                for row in conn.execute(text("PRAGMA table_info(trips);")).fetchall()
+            }
+            if cols and "is_open_destination" not in cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE trips ADD COLUMN is_open_destination BOOLEAN NOT NULL DEFAULT 0;"
+                    )
+                )
 
 
 def get_db() -> Generator[Session, None, None]:

@@ -2,6 +2,7 @@ package com.familiasegura.domain.model
 
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
@@ -14,6 +15,12 @@ import kotlinx.serialization.Serializable
 private const val MAX_TRIP_ROUTINES = 15
 
 @Serializable
+enum class RoutineRepeatMode {
+    WEEKLY,
+    EVERY_N_DAYS,
+}
+
+@Serializable
 data class TripRoutine(
     val id: String,
     val circleId: String,
@@ -24,6 +31,9 @@ data class TripRoutine(
     val minute: Int,
     val daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5),
     val enabled: Boolean = true,
+    val repeatMode: RoutineRepeatMode = RoutineRepeatMode.WEEKLY,
+    val intervalDays: Int = 2,
+    val anchorEpochDay: Long? = null,
 ) {
     fun formattedTime(): String {
         val h = hour.coerceIn(0, 23).toString().padStart(2, '0')
@@ -32,6 +42,10 @@ data class TripRoutine(
     }
 
     fun formattedDays(): String {
+        if (repeatMode == RoutineRepeatMode.EVERY_N_DAYS) {
+            val step = intervalDays.coerceAtLeast(2)
+            return if (step == 2) "Día por medio" else "Cada $step días"
+        }
         val clean = daysOfWeek.filter { it in 1..7 }.toSet()
         return when (clean) {
             setOf(1, 2, 3, 4, 5, 6, 7) -> "Todos los días"
@@ -94,4 +108,55 @@ fun computeNextTriggerEpochMillis(
         }
     }
     return null
+}
+
+fun computeNextTriggerEpochMillis(
+    routine: TripRoutine,
+    nowEpochMillis: Long,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): Long? {
+    if (routine.hour !in 0..23 || routine.minute !in 0..59) return null
+    return when (routine.repeatMode) {
+        RoutineRepeatMode.WEEKLY -> computeNextTriggerEpochMillis(
+            hour = routine.hour,
+            minute = routine.minute,
+            daysOfWeek = routine.daysOfWeek,
+            nowEpochMillis = nowEpochMillis,
+            timeZone = timeZone,
+        )
+
+        RoutineRepeatMode.EVERY_N_DAYS -> {
+            val step = routine.intervalDays.coerceAtLeast(2).toLong()
+            val baseDate = Instant.fromEpochMilliseconds(nowEpochMillis).toLocalDateTime(timeZone).date
+            val baseEpochDay = baseDate.toEpochDays().toLong()
+            val anchorDay = routine.anchorEpochDay ?: baseEpochDay
+            val startDay = if (anchorDay >= baseEpochDay) {
+                anchorDay
+            } else {
+                val diff = baseEpochDay - anchorDay
+                val rem = diff % step
+                if (rem == 0L) baseEpochDay else baseEpochDay + (step - rem)
+            }
+            val targetTime = LocalTime(routine.hour, routine.minute)
+            val minEpochMillis = nowEpochMillis + 30_000L
+            val firstMillis = LocalDateTime(LocalDate.fromEpochDays(startDay.toInt()), targetTime)
+                .toInstant(timeZone)
+                .toEpochMilliseconds()
+            if (firstMillis > minEpochMillis) {
+                firstMillis
+            } else {
+                LocalDateTime(LocalDate.fromEpochDays((startDay + step).toInt()), targetTime)
+                    .toInstant(timeZone)
+                    .toEpochMilliseconds()
+            }
+        }
+    }
+}
+
+fun formatEpochDayShort(epochDay: Long): String {
+    val date = LocalDate.fromEpochDays(epochDay.toInt())
+    val d = date.dayOfMonth.toString().padStart(2, '0')
+    val m = date.monthNumber.toString().padStart(2, '0')
+    val wd = dayShortLabel(date.dayOfWeek.isoDayNumber)
+    return "$wd $d/$m"
 }

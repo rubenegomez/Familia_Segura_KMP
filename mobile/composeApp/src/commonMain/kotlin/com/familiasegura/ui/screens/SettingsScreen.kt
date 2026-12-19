@@ -17,10 +17,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +33,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,9 +48,17 @@ import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.AppPreferences
 import com.familiasegura.domain.model.Place
+import com.familiasegura.domain.model.RoutineRepeatMode
+import com.familiasegura.domain.model.formatEpochDayShort
+import com.familiasegura.domain.model.formatEtaLabel
+import com.familiasegura.platform.currentEpochSeconds
 import com.familiasegura.platform.pickDeviceContact
+import com.familiasegura.ui.components.EtaSelector
 import com.familiasegura.ui.theme.LocalAccessibleMode
 import com.familiasegura.ui.theme.familiaTextFieldColors
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -58,7 +71,16 @@ fun SettingsScreen(
     onTestHealth: () -> Unit,
     onFlushOutbox: () -> Unit,
     onDisableAdminMode: () -> Unit,
-    onSaveTripRoutine: (destPlace: Place, etaMinutes: Int, hour: Int, minute: Int, daysOfWeek: Set<Int>) -> Unit,
+    onSaveTripRoutine: (
+        destPlace: Place,
+        etaMinutes: Int,
+        hour: Int,
+        minute: Int,
+        repeatMode: RoutineRepeatMode,
+        daysOfWeek: Set<Int>,
+        intervalDays: Int,
+        anchorEpochDay: Long?,
+    ) -> Unit,
     onToggleTripRoutine: (routineId: String, enabled: Boolean) -> Unit,
     onDeleteTripRoutine: (routineId: String) -> Unit,
     onGoToPlaces: () -> Unit,
@@ -338,12 +360,21 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun TripRoutinesCard(
     state: AppUiState,
     btnHeight: androidx.compose.ui.unit.Dp,
-    onSaveTripRoutine: (destPlace: Place, etaMinutes: Int, hour: Int, minute: Int, daysOfWeek: Set<Int>) -> Unit,
+    onSaveTripRoutine: (
+        destPlace: Place,
+        etaMinutes: Int,
+        hour: Int,
+        minute: Int,
+        repeatMode: RoutineRepeatMode,
+        daysOfWeek: Set<Int>,
+        intervalDays: Int,
+        anchorEpochDay: Long?,
+    ) -> Unit,
     onToggleTripRoutine: (routineId: String, enabled: Boolean) -> Unit,
     onDeleteTripRoutine: (routineId: String) -> Unit,
     onGoToPlaces: () -> Unit,
@@ -351,12 +382,23 @@ private fun TripRoutinesCard(
     val circleRoutines = remember(state.tripRoutines, state.session) {
         state.tripRoutines.filter { it.circleId == state.session?.circleId }
     }
+    val todayEpochDay = remember {
+        Instant.fromEpochSeconds(currentEpochSeconds())
+            .toLocalDateTime(TimeZone.currentSystemDefault())
+            .date
+            .toEpochDays()
+            .toLong()
+    }
     var showNewRoutineForm by remember { mutableStateOf(false) }
+    var showTimeClockDialog by remember { mutableStateOf(false) }
     var selectedDestId by remember(state.places) { mutableStateOf(state.places.firstOrNull()?.id) }
     var selectedHour by remember { mutableStateOf(8) }
     var selectedMinute by remember { mutableStateOf(0) }
     var selectedEta by remember { mutableStateOf(25) }
+    var repeatMode by remember { mutableStateOf(RoutineRepeatMode.WEEKLY) }
     var selectedDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5)) }
+    var intervalDays by remember { mutableStateOf(2) }
+    var anchorEpochDay by remember { mutableStateOf(todayEpochDay) }
     val dayChips = remember {
         listOf(
             1 to "L",
@@ -397,8 +439,13 @@ private fun TripRoutinesCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(routine.destLabel, style = MaterialTheme.typography.titleMedium)
+                                val startSuffix = if (routine.repeatMode == RoutineRepeatMode.EVERY_N_DAYS && routine.anchorEpochDay != null) {
+                                    " (desde ${formatEpochDayShort(routine.anchorEpochDay)})"
+                                } else {
+                                    ""
+                                }
                                 Text(
-                                    "${routine.formattedTime()} · ${routine.formattedDays()} · ETA ${routine.etaMinutes} min",
+                                    "${routine.formattedTime()} · ${routine.formattedDays()}$startSuffix · ETA ${formatEtaLabel(routine.etaMinutes)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
@@ -457,6 +504,16 @@ private fun TripRoutinesCard(
                     }
 
                     Text("Horario del recordatorio", style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(
+                        onClick = { showTimeClockDialog = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                    ) {
+                        Icon(Icons.Default.Schedule, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "Elegir con reloj (${selectedHour.toString().padStart(2, '0')}:${selectedMinute.toString().padStart(2, '0')})",
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -490,46 +547,121 @@ private fun TripRoutinesCard(
                         }
                     }
 
-                    Text("Días", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        dayChips.forEach { (dayNum, label) ->
-                            val selected = dayNum in selectedDays
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    selectedDays = if (selected) selectedDays - dayNum else selectedDays + dayNum
-                                },
-                                label = { Text(label) },
+                    Text("Repetición", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = repeatMode == RoutineRepeatMode.WEEKLY,
+                            onClick = { repeatMode = RoutineRepeatMode.WEEKLY },
+                            label = { Text("Días de la semana") },
+                        )
+                        FilterChip(
+                            selected = repeatMode == RoutineRepeatMode.EVERY_N_DAYS,
+                            onClick = { repeatMode = RoutineRepeatMode.EVERY_N_DAYS },
+                            label = { Text("Cada N días") },
+                        )
+                    }
+
+                    if (repeatMode == RoutineRepeatMode.WEEKLY) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            dayChips.forEach { (dayNum, label) ->
+                                val selected = dayNum in selectedDays
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedDays = if (selected) selectedDays - dayNum else selectedDays + dayNum
+                                    },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                2 to "Día por medio (c/2)",
+                                3 to "Cada 3 días",
+                                4 to "Cada 4 días",
+                                5 to "Cada 5 días",
+                            ).forEach { (n, label) ->
+                                FilterChip(
+                                    selected = intervalDays == n,
+                                    onClick = { intervalDays = n },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = { intervalDays = (intervalDays - 1).coerceAtLeast(2) }) {
+                                Text("-")
+                            }
+                            Text(
+                                text = if (intervalDays == 2) "Cada 2 días (día por medio)" else "Cada $intervalDays días",
+                                style = MaterialTheme.typography.titleMedium,
                             )
+                            OutlinedButton(onClick = { intervalDays = (intervalDays + 1).coerceAtMost(30) }) {
+                                Text("+")
+                            }
+                        }
+                        Text("Comienza el ciclo", style = MaterialTheme.typography.titleMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                todayEpochDay to "Hoy (${formatEpochDayShort(todayEpochDay)})",
+                                todayEpochDay + 1L to "Mañana (${formatEpochDayShort(todayEpochDay + 1L)})",
+                                todayEpochDay + 2L to "En 2 días (${formatEpochDayShort(todayEpochDay + 2L)})",
+                            ).forEach { (day, label) ->
+                                FilterChip(
+                                    selected = anchorEpochDay == day,
+                                    onClick = { anchorEpochDay = day },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = { anchorEpochDay -= 1L }) {
+                                Text("-1 día")
+                            }
+                            Text(
+                                text = formatEpochDayShort(anchorEpochDay),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            OutlinedButton(onClick = { anchorEpochDay += 1L }) {
+                                Text("+1 día")
+                            }
                         }
                     }
 
-                    Text("Tiempo estimado (ETA)", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15, 25, 45, 60).forEach { mins ->
-                            FilterChip(
-                                selected = selectedEta == mins,
-                                onClick = { selectedEta = mins },
-                                label = { Text("$mins min") },
-                            )
-                        }
-                    }
+                    EtaSelector(
+                        etaMinutes = selectedEta,
+                        onEtaChanged = { selectedEta = it },
+                        allowArrivalClock = false,
+                        btnHeight = btnHeight,
+                    )
 
                     val destPlace = state.places.firstOrNull { it.id == selectedDestId }
+                    val canSaveRoutine = destPlace != null &&
+                        (repeatMode == RoutineRepeatMode.EVERY_N_DAYS || selectedDays.isNotEmpty())
                     Button(
                         onClick = {
-                            if (destPlace != null && selectedDays.isNotEmpty()) {
+                            if (destPlace != null && canSaveRoutine) {
                                 onSaveTripRoutine(
                                     destPlace,
                                     selectedEta,
                                     selectedHour,
                                     selectedMinute,
+                                    repeatMode,
                                     selectedDays,
+                                    intervalDays,
+                                    if (repeatMode == RoutineRepeatMode.EVERY_N_DAYS) anchorEpochDay else null,
                                 )
                                 showNewRoutineForm = false
                             }
                         },
-                        enabled = destPlace != null && selectedDays.isNotEmpty(),
+                        enabled = canSaveRoutine,
                         modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                     ) {
                         Text("Guardar rutina")
@@ -537,5 +669,41 @@ private fun TripRoutinesCard(
                 }
             }
         }
+    }
+
+    if (showTimeClockDialog) {
+        val pickerState = rememberTimePickerState(
+            initialHour = selectedHour,
+            initialMinute = selectedMinute,
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { showTimeClockDialog = false },
+            title = { Text("Horario de la rutina") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    TimePicker(state = pickerState)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        selectedHour = pickerState.hour
+                        selectedMinute = pickerState.minute
+                        showTimeClockDialog = false
+                    },
+                ) {
+                    Text("Aceptar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimeClockDialog = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 }
