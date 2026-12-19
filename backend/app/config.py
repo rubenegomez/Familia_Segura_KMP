@@ -28,10 +28,10 @@ class Settings(BaseSettings):
     app_official_version_name: str = "1.0.2"
     app_official_download_url: str = "https://ellocodelpedal.duckdns.org/familia-segura.html"
     app_official_changelog: str = "Rutinas horarias de viaje con notificación interactiva|Notificaciones locales de viaje y mejoras de estabilidad"
-    app_beta_version_code: int = 4
-    app_beta_version_name: str = "1.0.2-beta"
+    app_beta_version_code: int = 5
+    app_beta_version_name: str = "1.0.3-beta"
     app_beta_download_url: str = "https://ellocodelpedal.duckdns.org/beta/familia-segura.html"
-    app_beta_changelog: str = "Rutinas horarias de viaje con notificación interactiva|Notificaciones locales de viaje y modo administrador con PIN|Mejoras de estabilidad"
+    app_beta_changelog: str = "ETA flexible con entrada manual y reloj de hora de llegada|Viaje libre sin destino guardado con opción de guardar el lugar al llegar|Edición de lugares frecuentes y radios de 50 m y 75 m|Rutinas cada N días (día por medio) y selector de horario con reloj|Aviso tranquilizador sobre Google Play Protect y novedades al actualizar"
 
     @staticmethod
     def parse_changelog(raw: str) -> list[str]:
