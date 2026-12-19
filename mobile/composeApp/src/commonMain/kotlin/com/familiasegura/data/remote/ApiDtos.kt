@@ -13,6 +13,7 @@ data class ReleaseInfoDto(
     @SerialName("version_code") val versionCode: Int = 0,
     @SerialName("version_name") val versionName: String = "",
     @SerialName("download_url") val downloadUrl: String = "",
+    val changelog: List<String> = emptyList(),
 )
 
 @Serializable

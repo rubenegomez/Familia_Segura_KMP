@@ -3,6 +3,7 @@ package com.familiasegura.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +51,7 @@ import com.familiasegura.platform.currentEpochSeconds
 import com.familiasegura.ui.components.AdminPinDialog
 import com.familiasegura.ui.components.BrandShieldLogo
 import com.familiasegura.ui.theme.LocalAccessibleMode
+import kotlinx.coroutines.delay
 
 private data class AboutLicenseInfo(
     val name: String,
@@ -72,6 +75,18 @@ fun AboutScreen(
     var versionTapCount by remember { mutableIntStateOf(0) }
     var lastTapEpochSec by remember { mutableStateOf(0L) }
     var showPinDialog by remember { mutableStateOf(false) }
+    val versionInteractionSource = remember { MutableInteractionSource() }
+
+    LaunchedEffect(isAdminMode) {
+        if (isAdminMode) versionTapCount = 0
+    }
+
+    LaunchedEffect(versionTapCount, lastTapEpochSec) {
+        if (versionTapCount > 0) {
+            delay(3_200L)
+            versionTapCount = 0
+        }
+    }
 
     val libraries = listOf(
         AboutLicenseInfo("Compose Multiplatform", "JetBrains / Google", "Apache 2.0"),
@@ -111,12 +126,10 @@ fun AboutScreen(
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     textAlign = TextAlign.Center,
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp),
+                Box(
                     modifier = if (AppBuildConfig.IS_BETA && !isAdminMode) {
                         Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = versionInteractionSource,
                             indication = null,
                         ) {
                             val now = currentEpochSeconds()
@@ -129,13 +142,33 @@ fun AboutScreen(
                         }
                     } else {
                         Modifier
-                    },
+                    }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            text = "VERSIÓN ${AppBuildConfig.VERSION_NAME} (BUILD ${AppBuildConfig.VERSION_CODE})",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (AppBuildConfig.IS_BETA && !isAdminMode && versionTapCount in 4..6) {
+                    val remaining = 7 - versionTapCount
                     Text(
-                        text = "VERSIÓN ${AppBuildConfig.VERSION_NAME} (BUILD ${AppBuildConfig.VERSION_CODE})",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = if (remaining == 1) {
+                            "1 toque más para acceso admin"
+                        } else {
+                            "$remaining toques más para acceso admin"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                        textAlign = TextAlign.Center,
                     )
                 }
                 if (AppBuildConfig.IS_BETA) {

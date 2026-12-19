@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
@@ -20,10 +22,10 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.SafetyRepositoryHolder
@@ -500,13 +503,84 @@ fun App() {
             val updateRelease = state.availableUpdate
             if (updateRelease != null) {
                 val uriHandler = LocalUriHandler.current
+                val changelogItems = updateRelease.changelog.map { it.trim() }.filter { it.isNotEmpty() }
                 AlertDialog(
                     onDismissRequest = { repository.dismissAvailableUpdate() },
                     title = { Text("Nueva versión disponible") },
                     text = {
-                        Text(
-                            "Ya está disponible la versión ${updateRelease.versionName} (Build ${updateRelease.versionCode}) de ${AppBuildConfig.APP_DISPLAY_NAME}. Descargala para obtener las últimas mejoras.",
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = buildString {
+                                    append("Ya está disponible la versión ${updateRelease.versionName} (Build ${updateRelease.versionCode}) de ${AppBuildConfig.APP_DISPLAY_NAME}.")
+                                    if (changelogItems.isEmpty()) {
+                                        append(" Descargala para obtener las últimas mejoras.")
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (changelogItems.isNotEmpty()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Novedades",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                        changelogItems.forEach { item ->
+                                            Text(
+                                                text = "• $item",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.VerifiedUser,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = "Aviso sobre Google Play Protect",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    Text(
+                                        text = "Al instalar desde descarga directa, Android puede mostrar un escaneo o alerta de Google Play Protect. Es completamente normal al no descargarse desde Play Store: tocá \"Analizar app\" o \"Instalar de todas formas\" con tranquilidad, es la versión oficial y segura de Familia Segura.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
                     },
                     confirmButton = {
                         Button(

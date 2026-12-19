@@ -19,11 +19,13 @@ async def health_check() -> dict:
                 "version_code": settings.app_official_version_code,
                 "version_name": settings.app_official_version_name,
                 "download_url": settings.app_official_download_url,
+                "changelog": settings.parse_changelog(settings.app_official_changelog),
             },
             "beta": {
                 "version_code": settings.app_beta_version_code,
                 "version_name": settings.app_beta_version_name,
                 "download_url": settings.app_beta_download_url,
+                "changelog": settings.parse_changelog(settings.app_beta_changelog),
             },
         },
     }

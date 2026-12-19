@@ -83,4 +83,34 @@ class ApiDtosTest {
         assertEquals(-34.6037389, parsed.first().lat.toDouble(), absoluteTolerance = 0.0001)
         assertEquals(-58.3815704, parsed.first().lon.toDouble(), absoluteTolerance = 0.0001)
     }
+
+    @Test
+    fun deserializesHealthReleasesWithAndWithoutChangelog() {
+        val healthJson = """
+            {
+              "status": "ok",
+              "service": "familia-segura-api",
+              "channels": ["FCM", "WEB_PUSH"],
+              "releases": {
+                "official": {
+                  "version_code": 5,
+                  "version_name": "1.0.3",
+                  "download_url": "https://ellocodelpedal.duckdns.org/familia-segura.html",
+                  "changelog": ["Aviso de Google Play Protect", "Lista de novedades"]
+                },
+                "beta": {
+                  "version_code": 5,
+                  "version_name": "1.0.3-beta",
+                  "download_url": "https://ellocodelpedal.duckdns.org/beta/familia-segura.html"
+                }
+              }
+            }
+        """.trimIndent()
+        val health = json.decodeFromString<HealthResponse>(healthJson)
+        assertEquals(
+            listOf("Aviso de Google Play Protect", "Lista de novedades"),
+            health.releases?.official?.changelog,
+        )
+        assertEquals(emptyList(), health.releases?.beta?.changelog)
+    }
 }

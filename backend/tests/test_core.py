@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import sessionmaker
 
+from app.config import Settings
 from app.db import Base, _build_engine
 from app.main import app
 from app.models import AlertEvent, Circle, Member, MemberChannel, Trip, TripRecipient
@@ -199,3 +200,24 @@ def test_health_endpoint() -> None:
     assert set(["FCM", "WEB_PUSH", "TELEGRAM", "WHATSAPP_CLOUD", "SMS"]).issubset(
         set(body["channels"])
     )
+    for channel in ("official", "beta"):
+        changelog = body["releases"][channel]["changelog"]
+        assert isinstance(changelog, list)
+        assert len(changelog) > 0
+        assert all(isinstance(item, str) and item.strip() for item in changelog)
+
+
+def test_parse_changelog_formats() -> None:
+    assert Settings.parse_changelog("") == []
+    assert Settings.parse_changelog("   ") == []
+    assert Settings.parse_changelog("Cambio 1 | Cambio 2 | | Cambio 3") == [
+        "Cambio 1",
+        "Cambio 2",
+        "Cambio 3",
+    ]
+    assert Settings.parse_changelog("Línea 1\n\nLínea 2\n  Línea 3  ") == [
+        "Línea 1",
+        "Línea 2",
+        "Línea 3",
+    ]
+    assert Settings.parse_changelog('["Item A", " ", "Item B"]') == ["Item A", "Item B"]

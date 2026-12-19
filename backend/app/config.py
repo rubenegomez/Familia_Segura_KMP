@@ -1,3 +1,4 @@
+import json
 from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -26,9 +27,26 @@ class Settings(BaseSettings):
     app_official_version_code: int = 4
     app_official_version_name: str = "1.0.2"
     app_official_download_url: str = "https://ellocodelpedal.duckdns.org/familia-segura.html"
+    app_official_changelog: str = "Rutinas horarias de viaje con notificación interactiva|Notificaciones locales de viaje y mejoras de estabilidad"
     app_beta_version_code: int = 4
     app_beta_version_name: str = "1.0.2-beta"
     app_beta_download_url: str = "https://ellocodelpedal.duckdns.org/beta/familia-segura.html"
+    app_beta_changelog: str = "Rutinas horarias de viaje con notificación interactiva|Notificaciones locales de viaje y modo administrador con PIN|Mejoras de estabilidad"
+
+    @staticmethod
+    def parse_changelog(raw: str) -> list[str]:
+        text = raw.strip()
+        if not text:
+            return []
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, list):
+                return [str(item).strip() for item in parsed if str(item).strip()]
+        sep = "\n" if "\n" in text else "|"
+        return [part.strip() for part in text.split(sep) if part.strip()]
 
     model_config = SettingsConfigDict(
         env_file=".env",
