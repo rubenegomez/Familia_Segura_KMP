@@ -17,6 +17,14 @@ enum class PlaceCategory {
     OTHER,
 }
 
+fun PlaceCategory.displayNameEs(): String = when (this) {
+    PlaceCategory.HOME -> "Casa"
+    PlaceCategory.WORK -> "Trabajo"
+    PlaceCategory.RELATIVE -> "Pariente"
+    PlaceCategory.FRIEND -> "Amigo"
+    PlaceCategory.OTHER -> "Otro"
+}
+
 @Serializable
 data class Place(
     val id: String,

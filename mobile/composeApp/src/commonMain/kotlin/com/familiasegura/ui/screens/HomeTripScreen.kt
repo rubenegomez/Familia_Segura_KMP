@@ -245,7 +245,15 @@ fun HomeTripScreen(
                     Text("Viajes activos en tus círculos", style = MaterialTheme.typography.titleMedium)
                     state.allCirclesTrips.forEach { item ->
                         val circlePrefix = if (state.savedCircles.size > 1) " (${item.circleName})" else ""
-                        Text("• ${item.memberName}$circlePrefix → ${item.destLabel} (${item.status})")
+                        val statusLabel = when (item.status) {
+                            "ACTIVE" -> "En viaje"
+                            "OVERDUE" -> "ETA vencido"
+                            "SOS" -> "SOS"
+                            "ARRIVED" -> "Llegó"
+                            "CANCELLED" -> "Cancelado"
+                            else -> item.status
+                        }
+                        Text("• ${item.memberName}$circlePrefix → ${item.destLabel} ($statusLabel)")
                     }
                 }
             }

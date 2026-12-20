@@ -53,6 +53,7 @@ import com.familiasegura.data.remote.GeocodingClient
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.GeoPoint
 import com.familiasegura.domain.model.PlaceCategory
+import com.familiasegura.domain.model.displayNameEs
 import com.familiasegura.platform.MapPickerView
 import com.familiasegura.platform.fetchCurrentLocation
 import com.familiasegura.ui.theme.LocalAccessibleMode
@@ -112,11 +113,12 @@ fun PlacesScreen(
         }
     }
 
-    fun centerOnCurrentLocation() {
+    fun centerOnCurrentLocation(ignoreIfEditing: Boolean = false) {
         locating = true
         locationStatus = "Obteniendo tu ubicación GPS..."
         fetchCurrentLocation { point ->
             locating = false
+            if (ignoreIfEditing && editingPlaceId != null) return@fetchCurrentLocation
             if (point != null) {
                 center = point
                 locationStatus = "Mapa centrado en tu ubicación actual"
@@ -128,7 +130,7 @@ fun PlacesScreen(
 
     LaunchedEffect(Unit) {
         if (editingPlaceId == null) {
-            centerOnCurrentLocation()
+            centerOnCurrentLocation(ignoreIfEditing = true)
         }
     }
 
@@ -293,13 +295,7 @@ fun PlacesScreen(
         )
 
         Text("Categoría (toca para completar el nombre)", style = MaterialTheme.typography.titleMedium)
-        val categoryPresets = listOf(
-            PlaceCategory.HOME to "Casa",
-            PlaceCategory.WORK to "Trabajo",
-            PlaceCategory.RELATIVE to "Pariente",
-            PlaceCategory.FRIEND to "Amigo",
-            PlaceCategory.OTHER to "Otro",
-        )
+        val categoryPresets = PlaceCategory.entries.map { it to it.displayNameEs() }
         val autoLabels = setOf("Casa", "Trabajo", "Pariente", "Amigo")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             categoryPresets.forEach { (cat, label) ->
@@ -383,7 +379,7 @@ fun PlacesScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(place.name, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "${place.category} • Radio ${place.radiusMeters} m",
+                                "${place.category.displayNameEs()} • Radio ${place.radiusMeters} m",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
