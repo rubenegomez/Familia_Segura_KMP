@@ -16,7 +16,15 @@ router = APIRouter(tags=["webpush"])
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 SERVICE_WORKER_JS = """
-// sw-v2
+// sw-v3
+self.addEventListener('install', function() {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', function(event) {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener('push', function(event) {
   let data = { title: 'Familia Segura', body: 'Nueva alerta familiar', is_critical: false };
   if (event.data) {
@@ -30,7 +38,7 @@ self.addEventListener('push', function(event) {
     body: data.body,
     icon: '/familia/icon-192.png',
     badge: '/familia/badge-72.png',
-    tag: data.is_critical ? 'familia-sos' : 'familia-viaje',
+    tag: data.alert_id || (data.is_critical ? 'familia-sos' : 'familia-viaje'),
     renotify: true,
     vibrate: data.is_critical ? [500, 150, 500, 150, 500, 150, 500] : [180, 100, 180],
     requireInteraction: Boolean(data.is_critical),
@@ -51,7 +59,11 @@ self.addEventListener('notificationclick', function(event) {
 
 @router.get("/familia/sw.js")
 def get_service_worker() -> Response:
-    return Response(content=SERVICE_WORKER_JS, media_type="application/javascript")
+    return Response(
+        content=SERVICE_WORKER_JS,
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
 
 
 @router.get("/familia/icon-192.png")
@@ -113,6 +125,7 @@ def webpush_join_page(
     <p>Tocá el botón para recibir avisos automáticos de llegada, demoras y alertas SOS sin instalar ninguna app.</p>
     <button id="btnActivate">Activar avisos en este celular</button>
     <p id="status"></p>
+    <p class="note"><strong>¿Usás Android (Chrome)?</strong> Abrí este link en Chrome (no dentro del navegador de WhatsApp) y verificá que las notificaciones del navegador estén permitidas y sin ahorro agresivo de batería.</p>
     <p class="note"><strong>¿Usás iPhone (Safari)?</strong> Primero tocá <em>Compartir &rarr; Agregar a inicio</em> y abrí la página desde tu pantalla de inicio antes de activar.</p>
   </div>
   <script>
@@ -150,6 +163,13 @@ def webpush_join_page(
           body: JSON.stringify({{ endpoint: body.endpoint, keys: body.keys }})
         }});
         if (!resp.ok) throw new Error('Error del servidor');
+        try {{
+          await reg.showNotification('Familia Segura', {{
+            body: '¡Listo! Ya vas a recibir avisos de tu círculo.',
+            icon: '/familia/icon-192.png',
+            badge: '/familia/badge-72.png'
+          }});
+        }} catch (_) {{}}
         statusEl.textContent = '¡Listo! Ya estás vinculado para recibir avisos familiares.';
       }} catch (err) {{
         statusEl.textContent = 'No se pudo activar: ' + err.message;

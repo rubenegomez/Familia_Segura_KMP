@@ -221,3 +221,42 @@ def test_parse_changelog_formats() -> None:
         "Línea 3",
     ]
     assert Settings.parse_changelog('["Item A", " ", "Item B"]') == ["Item A", "Item B"]
+
+
+def test_webpush_channel_sends_nonzero_ttl_and_high_urgency(monkeypatch) -> None:
+    import pywebpush
+    from app.services.notifier import WebPushChannel
+
+    captured: dict = {}
+
+    def fake_webpush(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
+    settings = Settings(
+        vapid_private_key="fake-private-key",
+        vapid_subject="mailto:admin@familiasegura.app",
+    )
+    channel = MemberChannel(
+        id="ch-wp-1",
+        member_id="m-1",
+        channel_type="WEB_PUSH",
+        destination="https://fcm.googleapis.com/fcm/send/abc",
+        metadata_json='{"p256dh":"k1","auth":"a1"}',
+        enabled=True,
+    )
+    payload = AlertPayload(
+        event_type="TRIP_STARTED",
+        title="Rubén inició un viaje",
+        body="Salió hacia la plaza.",
+        trip_id="t-1",
+        sender_name="Rubén",
+        alert_id="a-1",
+        is_critical=False,
+    )
+    ok = asyncio.run(WebPushChannel(settings).send(channel, payload))
+    assert ok is True
+    assert captured["ttl"] >= 3600
+    assert captured["headers"] == {"Urgency": "high"}
+    assert captured["timeout"] == 10

@@ -134,6 +134,10 @@ class WebPushChannel(NotificationChannel):
             or not channel.metadata_json
             or not self.settings.vapid_private_key
         ):
+            logger.warning(
+                "Web Push omitido para %s: falta destination, metadata o VAPID",
+                channel.id,
+            )
             return False
         try:
             from pywebpush import webpush
@@ -159,6 +163,9 @@ class WebPushChannel(NotificationChannel):
                 data=data,
                 vapid_private_key=self.settings.vapid_private_key,
                 vapid_claims={"sub": self.settings.vapid_subject},
+                ttl=3600 if payload.is_critical else 86400,
+                headers={"Urgency": "high"},
+                timeout=10,
             )
             return True
         except Exception as exc:  # pragma: no cover - depende de endpoint del navegador
