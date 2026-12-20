@@ -370,6 +370,13 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
     override fun getTripRoutinesJson(): String? =
         prefs.getString(KEY_TRIP_ROUTINES_JSON, null)
 
+    override fun isSosAllCirclesEnabled(): Boolean =
+        prefs.getBoolean(KEY_SOS_ALL_CIRCLES, false)
+
+    override fun setSosAllCirclesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SOS_ALL_CIRCLES, enabled).apply()
+    }
+
     override fun clear() {
         val currentUrl = getServerUrl()
         val tutorialDone = hasCompletedTutorial()
@@ -436,6 +443,7 @@ private class AndroidSecureStorage(private val context: Context) : SecureStorage
         private const val KEY_TUTORIAL_COMPLETED = "tutorial_completed_pref"
         private const val KEY_DISMISSED_ALERT_IDS = "dismissed_alert_ids_pref"
         private const val KEY_ADMIN_MODE = "admin_mode_enabled_pref"
+        private const val KEY_SOS_ALL_CIRCLES = "sos_all_circles_pref"
     }
 }
 
@@ -520,6 +528,18 @@ private class AndroidAlertSoundController(private val context: Context) : AlertS
 
 private class AndroidWhatsAppShareLauncher(private val context: Context) : WhatsAppShareLauncher {
     override fun shareText(message: String) {
+        val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        for (pkg in packages) {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(sendIntent) }.isSuccess) {
+                return
+            }
+        }
         shareTextToPhone(null, message)
     }
 

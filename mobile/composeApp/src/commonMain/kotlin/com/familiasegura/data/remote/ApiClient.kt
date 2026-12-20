@@ -170,6 +170,27 @@ class ApiClient(
     suspend fun cancelSos(dto: SosCancelDto = SosCancelDto()): AlertEventDto =
         parseOrThrow(httpClient.post { url(endpoint("sos/cancel")); setBody(dto) })
 
+    suspend fun triggerSosForBearer(bearerToken: String, dto: SosTriggerDto): AlertEventDto =
+        parseOrThrow(
+            httpClient.post {
+                url(endpoint("sos/trigger"))
+                header(HttpHeaders.Authorization, "Bearer $bearerToken")
+                setBody(dto)
+            },
+        )
+
+    suspend fun cancelSosForBearer(
+        bearerToken: String,
+        dto: SosCancelDto = SosCancelDto(),
+    ): AlertEventDto =
+        parseOrThrow(
+            httpClient.post {
+                url(endpoint("sos/cancel"))
+                header(HttpHeaders.Authorization, "Bearer $bearerToken")
+                setBody(dto)
+            },
+        )
+
     suspend fun ackSos(dto: SosAckDto): AlertEventDto =
         parseOrThrow(httpClient.post { url(endpoint("sos/ack")); setBody(dto) })
 

@@ -93,6 +93,7 @@ data class SosState(
 data class AppPreferences(
     val accessibleMode: Boolean = false,
     val soundEnabled: Boolean = true,
+    val sosAllCircles: Boolean = false,
 )
 
 @Serializable

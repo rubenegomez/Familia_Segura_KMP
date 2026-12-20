@@ -149,6 +149,7 @@ class SafetyRepository(
     private var alertsBootstrapped = false
     private var noticeSeq = 0L
     private var lastObservedInfo: String? = null
+    private var activeSosExtraTokens: List<String> = emptyList()
 
     private val api = ApiClient(
         baseUrlProvider = { _uiState.value.serverBaseUrl },
@@ -179,6 +180,9 @@ class SafetyRepository(
             savedCircles = loadInitialSavedCircles(),
             emergencyContacts = loadInitialEmergencyContacts(),
             tripRoutines = loadInitialTripRoutines(),
+            preferences = AppPreferences(
+                sosAllCircles = secureStorage.isSosAllCirclesEnabled(),
+            ),
             showTutorial = !secureStorage.hasCompletedTutorial(),
             isAdminMode = initialAdminMode,
         ),
@@ -277,6 +281,7 @@ class SafetyRepository(
                     AppPreferences(
                         accessibleMode = it.accessible_mode != 0L,
                         soundEnabled = it.sound_enabled != 0L,
+                        sosAllCircles = secureStorage.isSosAllCirclesEnabled(),
                     )
                 } ?: state.preferences,
                 places = cachedPlaces,
@@ -1309,6 +1314,26 @@ class SafetyRepository(
                         )
                     }
                 }
+            if (_uiState.value.preferences.sosAllCircles) {
+                val activeCircleId = _uiState.value.session?.circleId
+                val activeToken = secureStorage.getAuthToken()
+                val extraTokens = _uiState.value.savedCircles
+                    .filter { it.circleId != activeCircleId && it.authToken.isNotBlank() && it.authToken != activeToken }
+                    .map { it.authToken }
+                    .distinct()
+                activeSosExtraTokens = extraTokens
+                val extraDto = SosTriggerDto(
+                    tripId = null,
+                    lat = dto.lat,
+                    lng = dto.lng,
+                    batteryPct = dto.batteryPct,
+                )
+                extraTokens.forEach { token ->
+                    runCatching { api.triggerSosForBearer(token, extraDto) }
+                }
+            } else {
+                activeSosExtraTokens = emptyList()
+            }
         }
     }
 
@@ -1329,8 +1354,13 @@ class SafetyRepository(
             locationTracker.stopTracking()
         }
         _uiState.update { it.copy(safetyState = next, infoMessage = "SOS finalizado") }
+        val extraTokens = activeSosExtraTokens
+        activeSosExtraTokens = emptyList()
         scope.launch {
             runCatching { api.cancelSos(SosCancelDto(tripId = tripId)) }
+            extraTokens.forEach { token ->
+                runCatching { api.cancelSosForBearer(token, SosCancelDto(tripId = null)) }
+            }
         }
     }
 
@@ -1347,6 +1377,7 @@ class SafetyRepository(
                 sound_enabled = if (updated.soundEnabled) 1L else 0L,
             )
             secureStorage.saveSoundEnabled(updated.soundEnabled)
+            secureStorage.setSosAllCirclesEnabled(updated.sosAllCircles)
             scope.launch {
                 runCatching {
                     api.updateMyDevice(UpdateDeviceDto(soundEnabled = updated.soundEnabled))
@@ -1484,11 +1515,15 @@ class SafetyRepository(
         val loc = sample?.let {
             " Ubicación: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
         } ?: ""
-        val chosen = target ?: _uiState.value.emergencyContacts.firstOrNull { it.isConfigured }
-        whatsAppShare.shareTextToPhone(
-            phoneDigits = chosen?.phoneDigits(),
-            message = "[Familia Segura] ¡ALERTA SOS! Soy $name ($circleName), necesito ayuda urgente.$loc",
-        )
+        val message = "[Familia Segura] ¡ALERTA SOS! Soy $name ($circleName), necesito ayuda urgente.$loc"
+        if (target == null) {
+            whatsAppShare.shareText(message)
+        } else {
+            whatsAppShare.shareTextToPhone(
+                phoneDigits = target.phoneDigits(),
+                message = message,
+            )
+        }
     }
 
     fun logout() {

@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -352,8 +354,14 @@ fun App() {
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    val sosTargetLabel = if (state.preferences.sosAllCircles && state.savedCircles.size > 1) {
+                        "todos tus círculos (${state.savedCircles.size})"
+                    } else {
+                        state.session?.circleName ?: "tu círculo"
+                    }
                     SosBanner(
                         safetyState = state.safetyState,
+                        sosTargetLabel = sosTargetLabel,
                         emergencyContacts = state.emergencyContacts,
                         minHeightDp = btnMinHeight.value,
                         onStartSos = { repository.startSosCountdown() },
@@ -618,9 +626,11 @@ fun App() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SosBanner(
     safetyState: SafetyState,
+    sosTargetLabel: String,
     emergencyContacts: List<EmergencyContact>,
     minHeightDp: Float,
     onStartSos: () -> Unit,
@@ -638,7 +648,7 @@ private fun SosBanner(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "SOS silencioso en ${safetyState.remainingSec} s — se enviará automáticamente",
+                        "SOS silencioso en ${safetyState.remainingSec} s → $sosTargetLabel",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
@@ -665,44 +675,42 @@ private fun SosBanner(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "SOS ACTIVO (modo silencioso) — Aviso enviado a tu círculo",
+                        "SOS ACTIVO (modo silencioso) — Aviso enviado a $sosTargetLabel",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onError,
                     )
+                    OutlinedButton(
+                        onClick = { onShareSosWhatsApp(null) },
+                        shape = btnShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
+                    ) {
+                        Text(
+                            "Avisar por WhatsApp (chats o grupo)",
+                            color = MaterialTheme.colorScheme.onError,
+                        )
+                    }
                     val configuredContacts = emergencyContacts.filter { it.isConfigured }
                     if (configuredContacts.isNotEmpty()) {
-                        configuredContacts.forEach { contact ->
-                            OutlinedButton(
-                                onClick = { onShareSosWhatsApp(contact) },
-                                shape = btnShape,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
-                            ) {
-                                Text(
-                                    "WhatsApp SOS a ${contact.name}",
-                                    color = MaterialTheme.colorScheme.onError,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { onDialEmergency(contact) },
-                                shape = btnShape,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
-                            ) {
-                                Text(
-                                    "Llamar a ${contact.name}",
-                                    color = MaterialTheme.colorScheme.onError,
-                                )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            configuredContacts.forEach { contact ->
+                                OutlinedButton(
+                                    onClick = { onDialEmergency(contact) },
+                                    shape = btnShape,
+                                    modifier = Modifier.heightIn(min = minHeightDp.dp),
+                                ) {
+                                    Text(
+                                        "Llamar a ${contact.name}",
+                                        color = MaterialTheme.colorScheme.onError,
+                                    )
+                                }
                             }
                         }
                     } else {
-                        OutlinedButton(
-                            onClick = { onShareSosWhatsApp(null) },
-                            shape = btnShape,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = minHeightDp.dp),
-                        ) {
-                            Text("Respaldo manual: WhatsApp", color = MaterialTheme.colorScheme.onError)
-                        }
                         Text(
-                            "Tip: agregá contactos de emergencia en Ajustes para abrir directo su WhatsApp o llamarlos.",
+                            "Tip: agregá contactos de emergencia en Ajustes para llamarlos en un toque.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onError,
                         )

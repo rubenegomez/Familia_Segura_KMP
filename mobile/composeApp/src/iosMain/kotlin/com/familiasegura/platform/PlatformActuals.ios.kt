@@ -135,6 +135,13 @@ private class IosSecureStorage : SecureStorage {
     override fun getTripRoutinesJson(): String? =
         defaults.stringForKey("familia_segura_trip_routines_json")
 
+    override fun isSosAllCirclesEnabled(): Boolean =
+        defaults.boolForKey("familia_segura_sos_all_circles")
+
+    override fun setSosAllCirclesEnabled(enabled: Boolean) {
+        defaults.setBool(enabled, forKey = "familia_segura_sos_all_circles")
+    }
+
     override fun clear() {
         defaults.removeObjectForKey("familia_segura_auth_token")
         defaults.removeObjectForKey("familia_segura_emergency_name")

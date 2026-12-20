@@ -237,6 +237,25 @@ fun SettingsScreen(
                         },
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enviar SOS a todos mis círculos", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Apagado: solo al círculo activo. Encendido: avisa a todos tus círculos guardados.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Switch(
+                        checked = state.preferences.sosAllCircles,
+                        onCheckedChange = {
+                            onPreferencesChanged(state.preferences.copy(sosAllCircles = it))
+                        },
+                    )
+                }
             }
         }
 

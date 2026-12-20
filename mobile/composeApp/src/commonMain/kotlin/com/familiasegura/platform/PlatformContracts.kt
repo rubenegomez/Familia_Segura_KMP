@@ -167,6 +167,8 @@ interface SecureStorage {
     fun setAdminModeEnabled(enabled: Boolean) {}
     fun saveTripRoutinesJson(json: String) {}
     fun getTripRoutinesJson(): String? = null
+    fun isSosAllCirclesEnabled(): Boolean = false
+    fun setSosAllCirclesEnabled(enabled: Boolean) {}
     fun clear()
 }
 
