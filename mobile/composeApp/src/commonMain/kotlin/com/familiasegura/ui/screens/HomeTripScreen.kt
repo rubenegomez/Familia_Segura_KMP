@@ -1,5 +1,7 @@
 package com.familiasegura.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,12 +10,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.AppUiState
 import com.familiasegura.domain.model.GeoPoint
@@ -69,16 +78,32 @@ fun HomeTripScreen(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (state.savedCircles.size > 1) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Círculo activo", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Círculo:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         state.savedCircles.forEach { account ->
                             val isActive = account.circleId == state.session?.circleId
                             FilterChip(
@@ -212,34 +237,46 @@ fun HomeTripScreen(
                 TripSetupCard(
                     state = state,
                     btnHeight = btnHeight,
+                    accessible = accessible,
                     onStartTrip = onStartTrip,
                     onGoToPlaces = onGoToPlaces,
                 )
             }
 
             else -> {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Privacidad activa", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Sin rastreo 24/7: el GPS solo enciende al iniciar un viaje o activar SOS.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
                 TripSetupCard(
                     state = state,
                     btnHeight = btnHeight,
+                    accessible = accessible,
                     onStartTrip = onStartTrip,
                     onGoToPlaces = onGoToPlaces,
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Sin rastreo 24/7 · GPS solo en viaje o SOS",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
         if (state.allCirclesTrips.isNotEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text("Viajes activos en tus círculos", style = MaterialTheme.typography.titleMedium)
@@ -261,11 +298,11 @@ fun HomeTripScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TripSetupCard(
     state: AppUiState,
     btnHeight: androidx.compose.ui.unit.Dp,
+    accessible: Boolean,
     onStartTrip: (originPlaceId: String?, destPlace: Place?, freeDestLabel: String?, etaMinutes: Int, recipients: List<String>) -> Unit,
     onGoToPlaces: () -> Unit,
 ) {
@@ -274,6 +311,8 @@ private fun TripSetupCard(
     var selectedDestId by remember(places) { mutableStateOf(places.firstOrNull()?.id) }
     var freeDestLabel by remember { mutableStateOf("") }
     var selectedEta by remember { mutableStateOf(25) }
+    var showOriginDialog by remember { mutableStateOf(false) }
+    var showRecipientsDialog by remember { mutableStateOf(false) }
 
     val otherMembers = remember(state.circle, state.session) {
         state.circle?.members?.filter { it.id != state.session?.memberId }.orEmpty()
@@ -282,44 +321,57 @@ private fun TripSetupCard(
         mutableStateOf(otherMembers.map { it.id }.toSet())
     }
 
+    val rowMinHeight = if (accessible) 56.dp else 44.dp
+    val originLabel = selectedOriginId?.let { id -> places.firstOrNull { it.id == id }?.name } ?: "Ubicación actual"
+    val recipientsSummary = when {
+        otherMembers.isEmpty() -> ""
+        selectedRecipients.isEmpty() -> "Ninguno"
+        selectedRecipients.size == otherMembers.size -> "Todos (${otherMembers.size})"
+        selectedRecipients.size == 1 -> otherMembers.firstOrNull { it.id in selectedRecipients }?.displayName ?: "1 contacto"
+        else -> "${selectedRecipients.size} de ${otherMembers.size}"
+    }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Configurar nuevo viaje", style = MaterialTheme.typography.titleLarge)
+            Text("Nuevo viaje", style = MaterialTheme.typography.titleLarge)
 
-            if (places.isNotEmpty()) {
-                Text("Origen (opcional)", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedOriginId == null,
-                        onClick = { selectedOriginId = null },
-                        label = { Text("Ubicación actual") },
-                    )
-                    places.forEach { place ->
-                        FilterChip(
-                            selected = selectedOriginId == place.id,
-                            onClick = { selectedOriginId = place.id },
-                            label = { Text(place.name) },
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Destino", style = MaterialTheme.typography.titleMedium)
+                    if (places.size > 2) {
+                        Text(
+                            text = "deslizá →",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-            }
 
-            Text("Destino", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = selectedDestId == null,
-                    onClick = { selectedDestId = null },
-                    label = { Text("Sin destino (aviso manual)") },
-                )
-                places.forEach { place ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     FilterChip(
-                        selected = selectedDestId == place.id,
-                        onClick = { selectedDestId = place.id },
-                        label = { Text(place.name) },
+                        selected = selectedDestId == null,
+                        onClick = { selectedDestId = null },
+                        label = { Text("Sin destino (libre)") },
                     )
+                    places.forEach { place ->
+                        FilterChip(
+                            selected = selectedDestId == place.id,
+                            onClick = { selectedDestId = place.id },
+                            label = { Text(place.name) },
+                        )
+                    }
                 }
             }
 
@@ -333,18 +385,11 @@ private fun TripSetupCard(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "Sin destino fijo no hay llegada automática por geocerca: tocá \"Ya llegué bien\" al llegar y podrás guardar el lugar.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
+                Text(
+                    text = "Llegada manual: tocá \"Ya llegué bien\" al llegar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (places.isEmpty()) {
@@ -363,27 +408,23 @@ private fun TripSetupCard(
                 btnHeight = btnHeight,
             )
 
-            if (otherMembers.isNotEmpty()) {
-                Text("Contactos a avisar", style = MaterialTheme.typography.titleMedium)
-                otherMembers.forEach { member ->
-                    val checked = member.id in selectedRecipients
-                    val channelTag = member.channels.joinToString(", ") { it.channelType }
-                        .ifEmpty { member.platform }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { isChecked ->
-                                selectedRecipients = if (isChecked) {
-                                    selectedRecipients + member.id
-                                } else {
-                                    selectedRecipients - member.id
-                                }
-                            },
+            if (places.isNotEmpty() || otherMembers.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (places.isNotEmpty()) {
+                        CompactPickerRow(
+                            label = "Origen",
+                            value = originLabel,
+                            minHeight = rowMinHeight,
+                            onClick = { showOriginDialog = true },
                         )
-                        Text("${member.displayName} ($channelTag)")
+                    }
+                    if (otherMembers.isNotEmpty()) {
+                        CompactPickerRow(
+                            label = "Avisar a",
+                            value = recipientsSummary,
+                            minHeight = rowMinHeight,
+                            onClick = { showRecipientsDialog = true },
+                        )
                     }
                 }
             }
@@ -403,6 +444,183 @@ private fun TripSetupCard(
                 modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
             ) {
                 Text(if (destPlace == null) "Iniciar viaje libre" else "Iniciar trayecto")
+            }
+        }
+    }
+
+    if (showOriginDialog) {
+        AlertDialog(
+            onDismissRequest = { showOriginDialog = false },
+            title = { Text("Origen del viaje") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = rowMinHeight)
+                            .clickable {
+                                selectedOriginId = null
+                                showOriginDialog = false
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selectedOriginId == null,
+                            onClick = {
+                                selectedOriginId = null
+                                showOriginDialog = false
+                            },
+                        )
+                        Text("Ubicación actual", modifier = Modifier.padding(start = 8.dp))
+                    }
+                    places.forEach { place ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = rowMinHeight)
+                                .clickable {
+                                    selectedOriginId = place.id
+                                    showOriginDialog = false
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selectedOriginId == place.id,
+                                onClick = {
+                                    selectedOriginId = place.id
+                                    showOriginDialog = false
+                                },
+                            )
+                            Text(place.name, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showOriginDialog = false }) {
+                    Text("Cerrar")
+                }
+            },
+        )
+    }
+
+    if (showRecipientsDialog) {
+        AlertDialog(
+            onDismissRequest = { showRecipientsDialog = false },
+            title = { Text("Contactos a avisar") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (otherMembers.size > 2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = { selectedRecipients = otherMembers.map { it.id }.toSet() },
+                            ) {
+                                Text("Todos")
+                            }
+                            TextButton(
+                                onClick = { selectedRecipients = emptySet() },
+                            ) {
+                                Text("Ninguno")
+                            }
+                        }
+                    }
+                    otherMembers.forEach { member ->
+                        val checked = member.id in selectedRecipients
+                        val channelTag = member.channels.joinToString(", ") { it.channelType }
+                            .ifEmpty { member.platform }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = rowMinHeight)
+                                .clickable {
+                                    selectedRecipients = if (checked) {
+                                        selectedRecipients - member.id
+                                    } else {
+                                        selectedRecipients + member.id
+                                    }
+                                },
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selectedRecipients = if (isChecked) {
+                                        selectedRecipients + member.id
+                                    } else {
+                                        selectedRecipients - member.id
+                                    }
+                                },
+                            )
+                            Text("${member.displayName} ($channelTag)")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showRecipientsDialog = false }) {
+                    Text("Listo")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CompactPickerRow(
+    label: String,
+    value: String,
+    minHeight: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = minHeight)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(start = 12.dp),
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

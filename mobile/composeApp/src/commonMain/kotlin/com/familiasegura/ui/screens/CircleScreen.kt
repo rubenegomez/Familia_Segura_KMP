@@ -1,5 +1,6 @@
 package com.familiasegura.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.remote.MemberDto
 import com.familiasegura.data.repo.AppUiState
+import com.familiasegura.domain.model.SavedCircleAccount
 import com.familiasegura.domain.model.extractInviteCode
 import com.familiasegura.platform.pickDeviceContact
 import com.familiasegura.ui.theme.LocalAccessibleMode
@@ -69,13 +71,15 @@ fun CircleScreen(
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
 
-    var contactName by remember { mutableStateOf("") }
-    var selectedContactPhone by remember { mutableStateOf<String?>(null) }
-    var selectedChannel by remember { mutableStateOf("WEB_PUSH") }
     var copiedFeedback by remember { mutableStateOf<String?>(null) }
     var memberPendingDelete by remember { mutableStateOf<MemberDto?>(null) }
-    var circlePendingLeave by remember { mutableStateOf<com.familiasegura.domain.model.SavedCircleAccount?>(null) }
+    var circlePendingLeave by remember { mutableStateOf<SavedCircleAccount?>(null) }
+    var showManageCirclesDialog by remember { mutableStateOf(false) }
     var showAddCircleDialog by remember { mutableStateOf(false) }
+    var showExternalContactDialog by remember { mutableStateOf(false) }
+    var linkTokenBeforeOpen by remember { mutableStateOf<String?>(null) }
+    var awaitingNewLink by remember { mutableStateOf(false) }
+    var externalSelectedPhone by remember { mutableStateOf<String?>(null) }
     var dialogInitialModeCreate by remember { mutableStateOf(true) }
     var dialogInitialInviteCode by remember { mutableStateOf("") }
 
@@ -86,6 +90,59 @@ fun CircleScreen(
             showAddCircleDialog = true
             onConsumePendingJoinCode()
         }
+    }
+
+    if (showManageCirclesDialog) {
+        AlertDialog(
+            onDismissRequest = { showManageCirclesDialog = false },
+            title = { Text("Gestionar círculos") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.savedCircles.forEach { account ->
+                        val isCurrent = account.circleId == state.session?.circleId
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(account.circleName, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "${account.displayName} · ${account.role}${if (isCurrent) " · Activo" else ""}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (state.savedCircles.size > 1) {
+                                    TextButton(
+                                        onClick = {
+                                            showManageCirclesDialog = false
+                                            circlePendingLeave = account
+                                        },
+                                    ) {
+                                        Text("Quitar", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showManageCirclesDialog = false }) {
+                    Text("Cerrar")
+                }
+            },
+        )
     }
 
     if (circlePendingLeave != null) {
@@ -200,6 +257,191 @@ fun CircleScreen(
         )
     }
 
+    if (showExternalContactDialog) {
+        var contactName by remember(showExternalContactDialog) { mutableStateOf("") }
+        var selectedChannel by remember(showExternalContactDialog) { mutableStateOf("WEB_PUSH") }
+        var dialogCopiedMsg by remember(showExternalContactDialog) { mutableStateOf<String?>(null) }
+
+        val currentLink = state.lastExternalLink
+        val showGeneratedLink = currentLink != null && (
+            awaitingNewLink || currentLink.linkToken != linkTokenBeforeOpen
+        )
+
+        AlertDialog(
+            onDismissRequest = {
+                showExternalContactDialog = false
+                awaitingNewLink = false
+            },
+            title = { Text("Agregar contacto sin app") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Recibe avisos automáticos por Web Push (Chrome/Safari) o Bot de Telegram.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            pickDeviceContact { picked ->
+                                if (picked != null) {
+                                    contactName = picked.name
+                                    externalSelectedPhone = picked.phone.filter { it.isDigit() }
+                                        .takeIf { it.length >= 8 }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                    ) {
+                        Icon(Icons.Default.Contacts, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Elegir de la agenda")
+                    }
+                    OutlinedTextField(
+                        value = contactName,
+                        onValueChange = { contactName = it },
+                        label = { Text("Nombre del familiar (ej. Abuela)") },
+                        colors = familiaTextFieldColors(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (externalSelectedPhone != null) {
+                        Text(
+                            "Teléfono listo para enviar directo por WhatsApp",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = selectedChannel == "WEB_PUSH",
+                            onClick = { selectedChannel = "WEB_PUSH" },
+                            label = { Text("Web Push") },
+                        )
+                        FilterChip(
+                            selected = selectedChannel == "TELEGRAM",
+                            onClick = { selectedChannel = "TELEGRAM" },
+                            label = { Text("Telegram") },
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            linkTokenBeforeOpen = state.lastExternalLink?.linkToken
+                            awaitingNewLink = false
+                            onCreateExternalContact(contactName, selectedChannel)
+                            awaitingNewLink = true
+                            contactName = ""
+                        },
+                        enabled = !state.isLoading && contactName.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                    ) {
+                        Text("Generar enlace de invitación")
+                    }
+
+                    if (showGeneratedLink && currentLink != null) {
+                        val clickableUrl = currentLink.webPushUrl ?: currentLink.telegramUrl
+                        val sender = state.session?.displayName ?: "Tu familiar"
+                        val cName = state.circle?.name ?: state.session?.circleName ?: "Familia Segura"
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    "Enlace listo (${currentLink.channelType})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                if (clickableUrl != null) {
+                                    SelectionContainer {
+                                        Text(clickableUrl, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { runCatching { uriHandler.openUri(clickableUrl) } },
+                                        ) {
+                                            Text(
+                                                if (currentLink.channelType == "TELEGRAM") "Abrir Telegram"
+                                                else "Abrir enlace",
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                clipboard.setText(AnnotatedString(clickableUrl))
+                                                dialogCopiedMsg = "Enlace copiado"
+                                            },
+                                        ) {
+                                            Text("Copiar enlace")
+                                        }
+                                    }
+                                    Button(
+                                        onClick = {
+                                            onShareWhatsApp(
+                                                externalSelectedPhone,
+                                                "Hola, soy $sender ($cName). Activá los avisos de Familia Segura acá: $clickableUrl",
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                                    ) {
+                                        Text(
+                                            if (externalSelectedPhone != null) "Enviar por WhatsApp"
+                                            else "Compartir por WhatsApp",
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        "Falta configurar el Bot de Telegram (TELEGRAM_BOT_USERNAME) en el servidor.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    SelectionContainer {
+                                        Text("Token: ${currentLink.linkToken}", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(currentLink.linkToken))
+                                            dialogCopiedMsg = "Token copiado"
+                                        },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                                    ) {
+                                        Text("Copiar token")
+                                    }
+                                }
+                                if (dialogCopiedMsg != null) {
+                                    Text(
+                                        dialogCopiedMsg!!,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExternalContactDialog = false
+                        awaitingNewLink = false
+                    },
+                ) {
+                    Text("Cerrar")
+                }
+            },
+        )
+    }
+
     if (memberPendingDelete != null) {
         val target = memberPendingDelete!!
         AlertDialog(
@@ -224,6 +466,8 @@ fun CircleScreen(
         )
     }
 
+    val circle = state.circle
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -235,67 +479,62 @@ fun CircleScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Mis círculos (${state.savedCircles.size})", style = MaterialTheme.typography.titleLarge)
-                state.savedCircles.forEach { account ->
-                    val isCurrent = account.circleId == state.session?.circleId
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Círculo activo", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.savedCircles.size > 1) {
+                            TextButton(onClick = { showManageCirclesDialog = true }) {
+                                Text("Gestionar")
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                dialogInitialModeCreate = true
+                                dialogInitialInviteCode = ""
+                                showAddCircleDialog = true
+                            },
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(account.circleName, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Tu nombre: ${account.displayName} · ${account.role}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isCurrent) {
-                                    Text(
-                                        "Activo",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp),
-                                    )
-                                } else {
-                                    TextButton(onClick = { onSwitchCircle(account.circleId) }) {
-                                        Text("Activar")
-                                    }
-                                }
-                                if (state.savedCircles.size > 1) {
-                                    TextButton(onClick = { circlePendingLeave = account }) {
-                                        Text("Quitar", color = MaterialTheme.colorScheme.error)
-                                    }
-                                }
-                            }
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Text("Otro")
                         }
                     }
                 }
-                OutlinedButton(
-                    onClick = {
-                        dialogInitialModeCreate = true
-                        dialogInitialInviteCode = ""
-                        showAddCircleDialog = true
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Crear o unir otro círculo")
+                if (state.savedCircles.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        state.savedCircles.forEach { account ->
+                            val isCurrent = account.circleId == state.session?.circleId
+                            FilterChip(
+                                selected = isCurrent,
+                                onClick = { if (!isCurrent) onSwitchCircle(account.circleId) },
+                                label = { Text(account.circleName) },
+                            )
+                        }
+                    }
+                } else {
+                    val only = state.savedCircles.firstOrNull()
+                    val label = only?.let { "${it.circleName} · ${it.displayName} (${it.role})" }
+                        ?: (state.session?.circleName ?: "Mi Círculo")
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
                 }
             }
         }
 
-        val circle = state.circle
         if (state.emergencyContacts.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
@@ -303,6 +542,7 @@ fun CircleScreen(
             ) {
                 Text(
                     "Recordá configurar tus Contactos de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlos en un toque.",
+                    style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(12.dp),
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -311,7 +551,7 @@ fun CircleScreen(
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
@@ -320,7 +560,7 @@ fun CircleScreen(
                 )
                 val code = circle?.inviteCode ?: "------"
                 SelectionContainer {
-                    Text("Código de invitación: $code", style = MaterialTheme.typography.headlineMedium)
+                    Text("Código de invitación: $code", style = MaterialTheme.typography.titleLarge)
                 }
 
                 FlowRow(
@@ -385,186 +625,36 @@ fun CircleScreen(
             }
         }
 
-        if (state.emergencyContacts.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    "Recordá configurar tus Contactos de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlos en un toque.",
-                    modifier = Modifier.padding(12.dp),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            }
-        }
-
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Agregar contacto sin app", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Recibe avisos automáticos por Web Push (en Chrome/Safari) o Bot de Telegram.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(
-                    onClick = {
-                        pickDeviceContact { picked ->
-                            if (picked != null) {
-                                contactName = picked.name
-                                selectedContactPhone = picked.phone.filter { it.isDigit() }
-                                    .takeIf { it.length >= 8 }
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Icon(Icons.Default.Contacts, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Elegir contacto de la agenda")
-                }
-                OutlinedTextField(
-                    value = contactName,
-                    onValueChange = { contactName = it },
-                    label = { Text("Nombre del familiar (ej. Abuela)") },
-                    colors = familiaTextFieldColors(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (selectedContactPhone != null) {
-                    Text(
-                        "Teléfono elegido de agenda listo para enviar directo por WhatsApp",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedChannel == "WEB_PUSH",
-                        onClick = { selectedChannel = "WEB_PUSH" },
-                        label = { Text("Web Push") },
-                    )
-                    FilterChip(
-                        selected = selectedChannel == "TELEGRAM",
-                        onClick = { selectedChannel = "TELEGRAM" },
-                        label = { Text("Telegram") },
-                    )
-                }
-                Button(
-                    onClick = {
-                        onCreateExternalContact(contactName, selectedChannel)
-                        contactName = ""
-                    },
-                    enabled = !state.isLoading && contactName.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Text("Generar enlace de invitación")
-                }
-
-                val link = state.lastExternalLink
-                if (link != null) {
-                    val clickableUrl = link.webPushUrl ?: link.telegramUrl
-                    val sender = state.session?.displayName ?: "Tu familiar"
-                    val cName = state.circle?.name ?: state.session?.circleName ?: "Familia Segura"
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("Enlace listo (${link.channelType})", style = MaterialTheme.typography.titleMedium)
-                            if (clickableUrl != null) {
-                                SelectionContainer {
-                                    Text(clickableUrl, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { runCatching { uriHandler.openUri(clickableUrl) } },
-                                    ) {
-                                        Text(if (link.channelType == "TELEGRAM") "Abrir en Telegram" else "Abrir enlace")
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            clipboard.setText(AnnotatedString(clickableUrl))
-                                            copiedFeedback = "Enlace copiado al portapapeles"
-                                        },
-                                    ) {
-                                        Text("Copiar enlace")
-                                    }
-                                }
-                                Button(
-                                    onClick = {
-                                        onShareWhatsApp(
-                                            selectedContactPhone,
-                                            "Hola, soy $sender ($cName). Activá los avisos de Familia Segura acá: $clickableUrl",
-                                        )
-                                    },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                                ) {
-                                    Text(
-                                        if (selectedContactPhone != null) "Enviar por WhatsApp al contacto"
-                                        else "Enviar invitación por WhatsApp",
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    "Falta configurar el Bot de Telegram (TELEGRAM_BOT_USERNAME de @BotFather) en el servidor para generar el link directo https://t.me/TuBot?start=...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                SelectionContainer {
-                                    Text("Token: ${link.linkToken}", style = MaterialTheme.typography.bodyMedium)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        clipboard.setText(AnnotatedString(link.linkToken))
-                                        copiedFeedback = "Token copiado"
-                                    },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                                ) {
-                                    Text("Copiar token")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (state.emergencyContacts.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    "Recordá configurar tus Contactos de emergencia (SOS) en Ajustes para abrir directo su WhatsApp o llamarlos en un toque.",
-                    modifier = Modifier.padding(12.dp),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            }
-        }
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Miembros (${circle?.members?.size ?: 0})", style = MaterialTheme.typography.titleLarge)
                     OutlinedButton(onClick = onRefreshCircle) {
                         Text("Actualizar")
                     }
                 }
+
+                OutlinedButton(
+                    onClick = {
+                        linkTokenBeforeOpen = state.lastExternalLink?.linkToken
+                        awaitingNewLink = false
+                        externalSelectedPhone = null
+                        showExternalContactDialog = true
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Agregar contacto sin app (Web Push / Telegram)")
+                }
+
                 circle?.members.orEmpty().forEach { m ->
                     val channelsDesc = if (m.channels.isEmpty()) {
                         "Sin canal vinculado"

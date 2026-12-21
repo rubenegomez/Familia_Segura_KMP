@@ -1,9 +1,9 @@
 package com.familiasegura.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,9 +14,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,6 +30,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
 import com.familiasegura.data.repo.AppUiState
@@ -60,7 +69,12 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class SettingsSection {
+    MENU,
+    EMERGENCY_CONTACTS,
+    ROUTINES,
+}
+
 @Composable
 fun SettingsScreen(
     state: AppUiState,
@@ -91,9 +105,46 @@ fun SettingsScreen(
 ) {
     val accessible = LocalAccessibleMode.current
     val btnHeight = if (accessible) 64.dp else 48.dp
+    val rowHeight = if (accessible) 64.dp else 56.dp
+    var section by remember { mutableStateOf(SettingsSection.MENU) }
     var serverUrlDraft by remember(state.serverBaseUrl) { mutableStateOf(state.serverBaseUrl) }
-    var emergencyNameDraft by remember { mutableStateOf("") }
-    var emergencyPhoneDraft by remember { mutableStateOf("") }
+
+    val circleRoutines = remember(state.tripRoutines, state.session) {
+        state.tripRoutines.filter { it.circleId == state.session?.circleId }
+    }
+    val enabledRoutinesCount = remember(circleRoutines) {
+        circleRoutines.count { it.enabled }
+    }
+
+    when (section) {
+        SettingsSection.EMERGENCY_CONTACTS -> {
+            EmergencyContactsSubscreen(
+                state = state,
+                btnHeight = btnHeight,
+                onBack = { section = SettingsSection.MENU },
+                onAddEmergencyContact = onAddEmergencyContact,
+                onRemoveEmergencyContact = onRemoveEmergencyContact,
+                modifier = modifier,
+            )
+            return
+        }
+
+        SettingsSection.ROUTINES -> {
+            TripRoutinesSubscreen(
+                state = state,
+                btnHeight = btnHeight,
+                onBack = { section = SettingsSection.MENU },
+                onSaveTripRoutine = onSaveTripRoutine,
+                onToggleTripRoutine = onToggleTripRoutine,
+                onDeleteTripRoutine = onDeleteTripRoutine,
+                onGoToPlaces = onGoToPlaces,
+                modifier = modifier,
+            )
+            return
+        }
+
+        SettingsSection.MENU -> Unit
+    }
 
     Column(
         modifier = modifier
@@ -101,108 +152,10 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    "Contactos de emergencia (${state.emergencyContacts.size})",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(
-                    "Podés elegir varios contactos de tu agenda para abrir directo su WhatsApp o llamarlos en un toque ante SOS.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-
-                OutlinedButton(
-                    onClick = {
-                        pickDeviceContact { picked ->
-                            if (picked != null) {
-                                if (picked.phone.filter { it.isDigit() }.length >= 8) {
-                                    onAddEmergencyContact(picked.name, picked.phone)
-                                } else {
-                                    emergencyNameDraft = picked.name
-                                    emergencyPhoneDraft = picked.phone
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Icon(Icons.Default.Contacts, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Elegir de la agenda del celular")
-                }
-
-                if (state.emergencyContacts.isNotEmpty()) {
-                    state.emergencyContacts.forEach { contact ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(contact.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(contact.phone, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                TextButton(onClick = { onRemoveEmergencyContact(contact.phoneDigits()) }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Eliminar contacto",
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Quitar", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = emergencyNameDraft,
-                    onValueChange = { emergencyNameDraft = it },
-                    label = { Text("Nombre del contacto") },
-                    placeholder = { Text("Ej: Mamá / Esposa") },
-                    colors = familiaTextFieldColors(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = emergencyPhoneDraft,
-                    onValueChange = { emergencyPhoneDraft = it },
-                    label = { Text("Teléfono WhatsApp (con código de país)") },
-                    placeholder = { Text("Ej: +54 9 351 1234567") },
-                    colors = familiaTextFieldColors(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(
-                    onClick = {
-                        onAddEmergencyContact(emergencyNameDraft, emergencyPhoneDraft)
-                        emergencyNameDraft = ""
-                        emergencyPhoneDraft = ""
-                    },
-                    enabled = emergencyNameDraft.isNotBlank() && emergencyPhoneDraft.filter { it.isDigit() }.length >= 8,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Text("Agregar contacto de emergencia")
-                }
-            }
-        }
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text("Accesibilidad y alertas", style = MaterialTheme.typography.titleLarge)
                 Row(
@@ -259,14 +212,39 @@ fun SettingsScreen(
             }
         }
 
-        TripRoutinesCard(
-            state = state,
-            btnHeight = btnHeight,
-            onSaveTripRoutine = onSaveTripRoutine,
-            onToggleTripRoutine = onToggleTripRoutine,
-            onDeleteTripRoutine = onDeleteTripRoutine,
-            onGoToPlaces = onGoToPlaces,
-        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsMenuRow(
+                    icon = Icons.Default.Phone,
+                    title = "Contactos de emergencia (SOS)",
+                    subtitle = if (state.emergencyContacts.isEmpty()) {
+                        "Sin configurar — tocá para agregar"
+                    } else {
+                        "${state.emergencyContacts.size} configurados"
+                    },
+                    subtitleColor = if (state.emergencyContacts.isEmpty()) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    minHeight = rowHeight,
+                    onClick = { section = SettingsSection.EMERGENCY_CONTACTS },
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsMenuRow(
+                    icon = Icons.Default.Schedule,
+                    title = "Rutinas de viaje",
+                    subtitle = if (circleRoutines.isEmpty()) {
+                        "Sin rutinas programadas"
+                    } else {
+                        "$enabledRoutinesCount activas · ${circleRoutines.size} guardadas"
+                    },
+                    subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minHeight = rowHeight,
+                    onClick = { section = SettingsSection.ROUTINES },
+                )
+            }
+        }
 
         if (AppBuildConfig.IS_BETA && state.isAdminMode) {
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -342,30 +320,24 @@ fun SettingsScreen(
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Acerca de ${AppBuildConfig.APP_DISPLAY_NAME}", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Créditos, versión ${AppBuildConfig.VERSION_NAME}, privacidad y licencias",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsMenuRow(
+                    icon = Icons.Default.HelpOutline,
+                    title = "Ver tutorial guiado",
+                    subtitle = "Repaso rápido de viajes y SOS",
+                    subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minHeight = rowHeight,
                     onClick = onOpenTutorial,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Text("Ver tutorial guiado")
-                }
-                OutlinedButton(
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsMenuRow(
+                    icon = Icons.Default.Info,
+                    title = "Acerca de ${AppBuildConfig.APP_DISPLAY_NAME}",
+                    subtitle = "Versión ${AppBuildConfig.VERSION_NAME} · Créditos y licencias",
+                    subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    minHeight = rowHeight,
                     onClick = onOpenAbout,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Icon(Icons.Default.Info, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Ver Acerca de y créditos")
-                }
+                )
             }
         }
 
@@ -379,11 +351,212 @@ fun SettingsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun TripRoutinesCard(
+private fun SettingsMenuRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    subtitleColor: Color,
+    minHeight: Dp,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = subtitleColor)
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun EmergencyContactsSubscreen(
     state: AppUiState,
-    btnHeight: androidx.compose.ui.unit.Dp,
+    btnHeight: Dp,
+    onBack: () -> Unit,
+    onAddEmergencyContact: (name: String, phone: String) -> Unit,
+    onRemoveEmergencyContact: (phoneDigits: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showAddManualDialog by remember { mutableStateOf(false) }
+    var emergencyNameDraft by remember { mutableStateOf("") }
+    var emergencyPhoneDraft by remember { mutableStateOf("") }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TextButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Volver")
+            }
+            Text(
+                "Contactos de emergencia",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Text(
+            "Elegí contactos de tu agenda para llamarlos en un toque ante un SOS.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Button(
+            onClick = {
+                pickDeviceContact { picked ->
+                    if (picked != null) {
+                        if (picked.phone.filter { it.isDigit() }.length >= 8) {
+                            onAddEmergencyContact(picked.name, picked.phone)
+                        } else {
+                            emergencyNameDraft = picked.name
+                            emergencyPhoneDraft = picked.phone
+                            showAddManualDialog = true
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+        ) {
+            Icon(Icons.Default.Contacts, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Elegir de la agenda del celular")
+        }
+
+        OutlinedButton(
+            onClick = {
+                emergencyNameDraft = ""
+                emergencyPhoneDraft = ""
+                showAddManualDialog = true
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Agregar manualmente")
+        }
+
+        if (state.emergencyContacts.isEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Todavía no agregaste contactos de emergencia.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        } else {
+            state.emergencyContacts.forEach { contact ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(contact.name, style = MaterialTheme.typography.titleMedium)
+                            Text(contact.phone, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        IconButton(onClick = { onRemoveEmergencyContact(contact.phoneDigits()) }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Quitar contacto",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddManualDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddManualDialog = false },
+            title = { Text("Agregar contacto de emergencia") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = emergencyNameDraft,
+                        onValueChange = { emergencyNameDraft = it },
+                        label = { Text("Nombre del contacto") },
+                        placeholder = { Text("Ej: Mamá / Esposa") },
+                        colors = familiaTextFieldColors(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = emergencyPhoneDraft,
+                        onValueChange = { emergencyPhoneDraft = it },
+                        label = { Text("Teléfono (con código de país)") },
+                        placeholder = { Text("Ej: +54 9 351 1234567") },
+                        colors = familiaTextFieldColors(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onAddEmergencyContact(emergencyNameDraft, emergencyPhoneDraft)
+                        emergencyNameDraft = ""
+                        emergencyPhoneDraft = ""
+                        showAddManualDialog = false
+                    },
+                    enabled = emergencyNameDraft.isNotBlank() && emergencyPhoneDraft.filter { it.isDigit() }.length >= 8,
+                ) {
+                    Text("Agregar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddManualDialog = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TripRoutinesSubscreen(
+    state: AppUiState,
+    btnHeight: Dp,
+    onBack: () -> Unit,
     onSaveTripRoutine: (
         destPlace: Place,
         etaMinutes: Int,
@@ -397,6 +570,7 @@ private fun TripRoutinesCard(
     onToggleTripRoutine: (routineId: String, enabled: Boolean) -> Unit,
     onDeleteTripRoutine: (routineId: String) -> Unit,
     onGoToPlaces: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val circleRoutines = remember(state.tripRoutines, state.session) {
         state.tripRoutines.filter { it.circleId == state.session?.circleId }
@@ -408,7 +582,7 @@ private fun TripRoutinesCard(
             .toEpochDays()
             .toLong()
     }
-    var showNewRoutineForm by remember { mutableStateOf(false) }
+    var showNewRoutineDialog by remember { mutableStateOf(false) }
     var showTimeClockDialog by remember { mutableStateOf(false) }
     var selectedDestId by remember(state.places) { mutableStateOf(state.places.firstOrNull()?.id) }
     var selectedHour by remember { mutableStateOf(8) }
@@ -430,89 +604,141 @@ private fun TripRoutinesCard(
         )
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("Rutinas de viaje", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Volver")
+            }
             Text(
-                "Te preguntamos por notificación si querés iniciar tu viaje en tus horarios habituales (sin GPS en segundo plano).",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "Rutinas de viaje",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
             )
+        }
 
+        Text(
+            "Te preguntamos por notificación si querés iniciar tu viaje en tus horarios habituales (sin GPS en segundo plano).",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (state.places.isEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Guardá primero al menos un lugar frecuente para programar una rutina.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Button(
+                        onClick = onGoToPlaces,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+                    ) {
+                        Text("Ir a Lugares Frecuentes")
+                    }
+                }
+            }
+        } else {
+            Button(
+                onClick = { showNewRoutineDialog = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Agregar rutina horaria")
+            }
+        }
+
+        if (circleRoutines.isEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "No tenés rutinas programadas en este círculo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        } else {
             circleRoutines.forEach { routine ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(routine.destLabel, style = MaterialTheme.typography.titleMedium)
-                                val startSuffix = if (routine.repeatMode == RoutineRepeatMode.EVERY_N_DAYS && routine.anchorEpochDay != null) {
-                                    " (desde ${formatEpochDayShort(routine.anchorEpochDay)})"
-                                } else {
-                                    ""
-                                }
-                                Text(
-                                    "${routine.formattedTime()} · ${routine.formattedDays()}$startSuffix · ETA ${formatEtaLabel(routine.etaMinutes)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(routine.destLabel, style = MaterialTheme.typography.titleMedium)
+                            val startSuffix = if (routine.repeatMode == RoutineRepeatMode.EVERY_N_DAYS && routine.anchorEpochDay != null) {
+                                " (desde ${formatEpochDayShort(routine.anchorEpochDay)})"
+                            } else {
+                                ""
                             }
-                            Switch(
-                                checked = routine.enabled,
-                                onCheckedChange = { onToggleTripRoutine(routine.id, it) },
+                            Text(
+                                "${routine.formattedTime()} · ${routine.formattedDays()}$startSuffix · ETA ${formatEtaLabel(routine.etaMinutes)}",
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(onClick = { onDeleteTripRoutine(routine.id) }) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = "Quitar rutina",
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Quitar", color = MaterialTheme.colorScheme.error)
-                            }
+                        Switch(
+                            checked = routine.enabled,
+                            onCheckedChange = { onToggleTripRoutine(routine.id, it) },
+                        )
+                        IconButton(onClick = { onDeleteTripRoutine(routine.id) }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Quitar rutina",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
             }
+        }
+    }
 
-            if (state.places.isEmpty()) {
-                Text(
-                    "Guardá primero al menos un lugar frecuente para programar una rutina.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                OutlinedButton(
-                    onClick = onGoToPlaces,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Text("Ir a Lugares Frecuentes")
-                }
-            } else {
-                OutlinedButton(
-                    onClick = { showNewRoutineForm = !showNewRoutineForm },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                ) {
-                    Text(if (showNewRoutineForm) "Cerrar formulario" else "Agregar rutina horaria")
-                }
+    if (showNewRoutineDialog) {
+        val destPlace = state.places.firstOrNull { it.id == selectedDestId }
+        val canSaveRoutine = destPlace != null &&
+            (repeatMode == RoutineRepeatMode.EVERY_N_DAYS || selectedDays.isNotEmpty())
 
-                if (showNewRoutineForm) {
+        AlertDialog(
+            onDismissRequest = { showNewRoutineDialog = false },
+            title = { Text("Nueva rutina horaria") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text("Destino", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         state.places.forEach { place ->
                             FilterChip(
                                 selected = selectedDestId == place.id,
@@ -530,48 +756,16 @@ private fun TripRoutinesCard(
                         Icon(Icons.Default.Schedule, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            "Elegir con reloj (${selectedHour.toString().padStart(2, '0')}:${selectedMinute.toString().padStart(2, '0')})",
+                            "Elegir hora (${selectedHour.toString().padStart(2, '0')}:${selectedMinute.toString().padStart(2, '0')})",
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(onClick = { selectedHour = (selectedHour + 23) % 24 }) {
-                                Text("-")
-                            }
-                            Text(
-                                text = "${selectedHour.toString().padStart(2, '0')} h",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                            )
-                            OutlinedButton(onClick = { selectedHour = (selectedHour + 1) % 24 }) {
-                                Text("+")
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(onClick = { selectedMinute = (selectedMinute + 55) % 60 }) {
-                                Text("-")
-                            }
-                            Text(
-                                text = "${selectedMinute.toString().padStart(2, '0')} m",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                            )
-                            OutlinedButton(onClick = { selectedMinute = (selectedMinute + 5) % 60 }) {
-                                Text("+")
-                            }
-                        }
                     }
 
                     Text("Repetición", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = repeatMode == RoutineRepeatMode.WEEKLY,
                             onClick = { repeatMode = RoutineRepeatMode.WEEKLY },
-                            label = { Text("Días de la semana") },
+                            label = { Text("Semanal") },
                         )
                         FilterChip(
                             selected = repeatMode == RoutineRepeatMode.EVERY_N_DAYS,
@@ -581,7 +775,12 @@ private fun TripRoutinesCard(
                     }
 
                     if (repeatMode == RoutineRepeatMode.WEEKLY) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             dayChips.forEach { (dayNum, label) ->
                                 val selected = dayNum in selectedDays
                                 FilterChip(
@@ -594,9 +793,14 @@ private fun TripRoutinesCard(
                             }
                         }
                     } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             listOf(
-                                2 to "Día por medio (c/2)",
+                                2 to "Día por medio",
                                 3 to "Cada 3 días",
                                 4 to "Cada 4 días",
                                 5 to "Cada 5 días",
@@ -616,7 +820,7 @@ private fun TripRoutinesCard(
                                 Text("-")
                             }
                             Text(
-                                text = if (intervalDays == 2) "Cada 2 días (día por medio)" else "Cada $intervalDays días",
+                                text = if (intervalDays == 2) "Cada 2 días" else "Cada $intervalDays días",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             OutlinedButton(onClick = { intervalDays = (intervalDays + 1).coerceAtMost(30) }) {
@@ -624,7 +828,12 @@ private fun TripRoutinesCard(
                             }
                         }
                         Text("Comienza el ciclo", style = MaterialTheme.typography.titleMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             listOf(
                                 todayEpochDay to "Hoy (${formatEpochDayShort(todayEpochDay)})",
                                 todayEpochDay + 1L to "Mañana (${formatEpochDayShort(todayEpochDay + 1L)})",
@@ -660,34 +869,36 @@ private fun TripRoutinesCard(
                         allowArrivalClock = false,
                         btnHeight = btnHeight,
                     )
-
-                    val destPlace = state.places.firstOrNull { it.id == selectedDestId }
-                    val canSaveRoutine = destPlace != null &&
-                        (repeatMode == RoutineRepeatMode.EVERY_N_DAYS || selectedDays.isNotEmpty())
-                    Button(
-                        onClick = {
-                            if (destPlace != null && canSaveRoutine) {
-                                onSaveTripRoutine(
-                                    destPlace,
-                                    selectedEta,
-                                    selectedHour,
-                                    selectedMinute,
-                                    repeatMode,
-                                    selectedDays,
-                                    intervalDays,
-                                    if (repeatMode == RoutineRepeatMode.EVERY_N_DAYS) anchorEpochDay else null,
-                                )
-                                showNewRoutineForm = false
-                            }
-                        },
-                        enabled = canSaveRoutine,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
-                    ) {
-                        Text("Guardar rutina")
-                    }
                 }
-            }
-        }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (destPlace != null && canSaveRoutine) {
+                            onSaveTripRoutine(
+                                destPlace,
+                                selectedEta,
+                                selectedHour,
+                                selectedMinute,
+                                repeatMode,
+                                selectedDays,
+                                intervalDays,
+                                if (repeatMode == RoutineRepeatMode.EVERY_N_DAYS) anchorEpochDay else null,
+                            )
+                            showNewRoutineDialog = false
+                        }
+                    },
+                    enabled = canSaveRoutine,
+                ) {
+                    Text("Guardar rutina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewRoutineDialog = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 
     if (showTimeClockDialog) {
