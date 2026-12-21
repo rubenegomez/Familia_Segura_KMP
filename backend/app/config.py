@@ -24,14 +24,14 @@ class Settings(BaseSettings):
     whatsapp_cloud_enabled: bool = False
     sms_enabled: bool = False
 
-    app_official_version_code: int = 4
-    app_official_version_name: str = "1.0.2"
+    app_official_version_code: int = 7
+    app_official_version_name: str = "1.0.3"
     app_official_download_url: str = "https://ellocodelpedal.duckdns.org/familia-segura.html"
-    app_official_changelog: str = "Rutinas horarias de viaje con notificación interactiva|Notificaciones locales de viaje y mejoras de estabilidad"
-    app_beta_version_code: int = 6
+    app_official_changelog: str = "Pantallas compactas con filas deslizables y subpantallas en Lugares, Círculo y Ajustes|Navegación directa en Google Maps desde alertas SOS y notificaciones|Códigos de invitación con renovación automática y edición de nombres en el círculo|ETA flexible con reloj, viaje libre, radio desde 50 m y rutinas cada N días|Switch SOS a todos mis círculos, compatibilidad Android 7 (TLS) y Web Push reforzado"
+    app_beta_version_code: int = 7
     app_beta_version_name: str = "1.0.3-beta"
     app_beta_download_url: str = "https://ellocodelpedal.duckdns.org/beta/familia-segura.html"
-    app_beta_changelog: str = "Compatibilidad TLS en Android 7 (certificados ISRG Root X1/X2)|Switch SOS a todos mis círculos, destino visible en cuenta regresiva y botón único de WhatsApp SOS|Categorías de lugares y estados en español y protección de ubicación al editar lugares|ETA flexible con reloj, viaje libre, radio desde 50 m y rutinas cada N días"
+    app_beta_changelog: str = "Pantallas compactas con filas deslizables y subpantallas en Lugares, Círculo y Ajustes|Navegación directa en Google Maps desde alertas SOS y notificaciones|Códigos de invitación con renovación automática y edición de nombres en el círculo|Avisos pendientes sin conexión con opción de descartar y mejoras de estabilidad"
 
     @staticmethod
     def parse_changelog(raw: str) -> list[str]:

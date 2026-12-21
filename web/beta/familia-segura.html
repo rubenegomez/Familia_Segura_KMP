@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
     <title>FAMILIA SEGURA BETA - Tranquilidad familiar sin rastreo continuo</title>
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="FAMILIA SEGURA BETA (Sin publicidad) - v1.0.3-beta">
+    <meta property="og:description" content="Tranquilidad familiar sin rastreo continuo 24/7: aviso automático Llegué bien, botón SOS silencioso, Telegram y Web Push.">
+    <meta property="og:url" content="https://ellocodelpedal.duckdns.org/beta/familia-segura.html">
+    <meta property="og:image" content="https://ellocodelpedal.duckdns.org/img/familia/logo_app.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="FAMILIA SEGURA BETA (Sin publicidad) - v1.0.3-beta">
+    <meta name="twitter:description" content="Tranquilidad familiar sin rastreo continuo 24/7. Edición Beta por invitación sin publicidad.">
+    <meta name="twitter:image" content="https://ellocodelpedal.duckdns.org/img/familia/logo_app.jpg">
     <link rel="icon" type="image/jpeg" href="/img/familia/logo_app.jpg">
     <link rel="apple-touch-icon" href="/img/familia/logo_app.jpg">
     <meta name="theme-color" content="#0F6E56">
@@ -217,6 +226,16 @@
             background: rgba(37, 211, 102, 0.16);
             border-color: rgba(37, 211, 102, 0.45);
             color: #86efac;
+        }
+
+        .btn-story {
+            background: linear-gradient(135deg, rgba(245, 133, 41, 0.2), rgba(221, 42, 123, 0.22));
+            border-color: rgba(221, 42, 123, 0.5);
+            color: #fbcfe8;
+        }
+
+        .btn-story:hover {
+            background: linear-gradient(135deg, rgba(245, 133, 41, 0.3), rgba(221, 42, 123, 0.32));
         }
 
         .app-meta-strip {
@@ -450,7 +469,7 @@
 
             <div>
                 <div class="badge-ver">
-                    <i class="fa-solid fa-flask"></i> VERSIÓN 1.0.2-beta (BUILD 4) · SOLO INVITACIÓN
+                    <i class="fa-solid fa-flask"></i> VERSIÓN 1.0.3-beta (BUILD 7) · SOLO INVITACIÓN
                 </div>
                 <h1>Tranquilidad familiar sin rastreo continuo 24/7</h1>
                 <p class="hero-desc">
@@ -468,6 +487,9 @@
                        href="https://wa.me/?text=Te%20invito%20a%20probar%20FAMILIA%20SEGURA%20BETA%20(sin%20publicidad).%20Descargala%20desde%3A%20https%3A%2F%2Fellocodelpedal.duckdns.org%2Fbeta%2Ffamilia-segura.html">
                         <i class="fa-brands fa-whatsapp"></i> Invitar por WhatsApp
                     </a>
+                    <button onclick="shareStoryImage()" class="btn-secondary btn-story" type="button">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> <span id="storyLabel">Imagen para Estado / IG</span>
+                    </button>
                     <button onclick="copyInviteLink()" class="btn-secondary" type="button">
                         <i class="fa-solid fa-link"></i> <span id="copyLabel">Copiar enlace</span>
                     </button>
@@ -564,13 +586,26 @@
             </div>
         </div>
 
+        <div class="install-box" style="border-color: rgba(16, 185, 129, 0.35);">
+            <div class="section-title" style="margin-bottom: 0.4rem;">
+                <i class="fa-solid fa-star" style="color: var(--primary);"></i> Novedades en v1.0.3-beta (Build 7)
+            </div>
+            <ol>
+                <li><strong>Pantallas compactas y ordenadas:</strong> filas horizontales deslizables en Viaje y subpantallas/modales dedicados en Lugares, Círculo y Ajustes.</li>
+                <li><strong>Navegación en Google Maps desde alertas SOS:</strong> botón <em>"Cómo llegar (Maps)"</em> en la alerta y en la notificación SOS persistente.</li>
+                <li><strong>Códigos auto-renovables y edición de nombres:</strong> los códigos vencidos se renuevan solos al abrir Círculo y podés editar nombres de integrantes.</li>
+                <li><strong>Avisos pendientes sin conexión:</strong> renombrado claro en Ajustes con opción de descartar avisos viejos.</li>
+                <li><strong>Incluye todas las mejoras previas:</strong> compatibilidad Android 7 (TLS), switch SOS multi-círculo, ETA con reloj, viaje libre, radio desde 50 m y rutinas cada N días.</li>
+            </ol>
+        </div>
+
         <div class="install-box">
             <div class="section-title" style="margin-bottom: 0.4rem;">
                 <i class="fa-solid fa-circle-info" style="color: var(--primary);"></i> Cómo instalar la Beta en Android
             </div>
             <ol>
                 <li>Tocá <strong>Descargar APK Beta</strong> o escaneá el código QR desde tu teléfono.</li>
-                <li>Abrí el archivo descargado (<code>FamiliaSeguraBeta.apk</code>) y habilitá <em>Instalar apps desconocidas</em> si Android lo solicita.</li>
+                <li>Abrí el archivo descargado (<code>FamiliaSeguraBeta.apk</code>) y habilitá <em>Instalar apps desconocidas</em> si Android lo solicita. Si aparece un aviso de <strong>Google Play Protect</strong>, es normal por descarga directa: tocá <em>Analizar app</em> o <em>Instalar de todas formas</em>.</li>
                 <li>Aceptá los permisos de <strong>Notificaciones</strong> y <strong>Ubicación ("Permitir siempre")</strong> para que la llegada automática funcione incluso con la pantalla apagada.</li>
                 <li>Creá tu círculo familiar o unite con el código de 6 caracteres que te enviaron.</li>
             </ol>
@@ -584,7 +619,7 @@
                  alt="QR Descarga Familia Segura Beta"
                  style="width: 210px; height: 210px; margin: 1rem 0; border-radius: 12px; border: 4px solid white;">
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem;">
-                Descargá directo <strong>FAMILIA SEGURA BETA v1.0.2-beta (Build 4)</strong> sin pasar por la tienda.
+                Descargá directo <strong>FAMILIA SEGURA BETA v1.0.3-beta (Build 7)</strong> sin pasar por la tienda.
             </p>
             <button onclick="closeQrModal()" class="btn-download" type="button" style="padding: 0.65rem 1.8rem;">Cerrar</button>
         </div>
@@ -619,6 +654,40 @@
                 document.getElementById('copyLabel').textContent = '¡Enlace copiado!';
                 setTimeout(() => { document.getElementById('copyLabel').textContent = 'Copiar enlace'; }, 2500);
             } catch (_) {}
+        }
+        async function shareStoryImage() {
+            const label = document.getElementById('storyLabel');
+            const orig = 'Imagen para Estado / IG';
+            const imgUrl = '/img/familia/story_beta.png';
+            try {
+                label.textContent = 'Preparando...';
+                const res = await fetch(imgUrl);
+                const blob = await res.blob();
+                const file = new File([blob], 'FamiliaSeguraBeta_Estado.png', { type: 'image/png' });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        files: [file],
+                        title: 'Familia Segura Beta',
+                        text: 'Te invito a probar FAMILIA SEGURA BETA (sin publicidad): https://ellocodelpedal.duckdns.org/beta/familia-segura.html'
+                    });
+                    label.textContent = '¡Compartida!';
+                    setTimeout(() => { label.textContent = orig; }, 2500);
+                    return;
+                }
+            } catch (e) {
+                if (e && e.name === 'AbortError') {
+                    label.textContent = orig;
+                    return;
+                }
+            }
+            const a = document.createElement('a');
+            a.href = imgUrl;
+            a.download = 'FamiliaSeguraBeta_Estado.png';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            label.textContent = '¡Imagen descargada!';
+            setTimeout(() => { label.textContent = orig; }, 2500);
         }
     </script>
 </body>
