@@ -41,6 +41,7 @@ class FamiliaFirebaseMessagingService : FirebaseMessagingService() {
             title = title,
             body = body.ifBlank { title },
             isCritical = isPersistentSos,
+            mapUrl = mapUrl,
         )
         if (isPersistentSos) {
             val cleanSender = title.substringAfter("—", "").trim()

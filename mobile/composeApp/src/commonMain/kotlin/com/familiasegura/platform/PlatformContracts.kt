@@ -125,7 +125,10 @@ expect fun showLocalStatusBarNotification(
     body: String,
     isCritical: Boolean = false,
     playChime: Boolean = false,
+    mapUrl: String? = null,
 )
+
+expect fun openLocationInMaps(lat: Double, lng: Double, label: String? = null)
 
 expect fun createDatabaseDriver(): SqlDriver
 

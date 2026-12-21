@@ -316,8 +316,16 @@ actual fun showLocalStatusBarNotification(
     body: String,
     isCritical: Boolean,
     playChime: Boolean,
+    mapUrl: String?,
 ) {
     // Pendiente de conectar UNUserNotificationCenter en iOS.
+}
+
+actual fun openLocationInMaps(lat: Double, lng: Double, label: String?) {
+    val url = NSURL.URLWithString("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng")
+    if (url != null) {
+        UIApplication.sharedApplication.openURL(url)
+    }
 }
 
 @Composable

@@ -19,6 +19,7 @@ from app.schemas import (
     MemberOut,
     RotateInviteResponse,
     UpdateDeviceRequest,
+    UpdateMemberRequest,
 )
 from app.services.auth import (
     generate_auth_token,
@@ -183,6 +184,7 @@ def join_circle(
 def get_my_circle(
     current_member: Member = Depends(get_current_member),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> CircleDetailResponse:
     circle = db.scalar(
         select(Circle)
@@ -191,6 +193,12 @@ def get_my_circle(
     )
     if circle is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Círculo no encontrado")
+
+    now = datetime.now(timezone.utc)
+    if _ensure_utc(circle.invite_expires_at) <= now + timedelta(minutes=5):
+        circle.invite_code = _allocate_unique_invite_code(db)
+        circle.invite_expires_at = now + timedelta(hours=settings.invite_code_ttl_hours)
+        db.commit()
 
     members_out = [
         MemberOut(
@@ -346,6 +354,60 @@ def update_my_device(
                 linked=bool(ch.destination),
             )
             for ch in channels
+        ],
+    )
+
+
+@router.patch("/circles/members/{member_id}", response_model=MemberOut)
+def update_circle_member(
+    member_id: str,
+    payload: UpdateMemberRequest,
+    current_member: Member = Depends(get_current_member),
+    db: Session = Depends(get_db),
+) -> MemberOut:
+    clean_name = payload.display_name.strip()
+    if not clean_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El nombre no puede estar vacío",
+        )
+    if member_id != current_member.id and current_member.role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el administrador puede cambiar el nombre de otros integrantes",
+        )
+
+    target = db.scalar(
+        select(Member)
+        .options(selectinload(Member.channels))
+        .where(
+            Member.id == member_id,
+            Member.circle_id == current_member.circle_id,
+        )
+    )
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Miembro no encontrado en este círculo",
+        )
+
+    target.display_name = clean_name
+    db.commit()
+    db.refresh(target)
+    return MemberOut(
+        id=target.id,
+        display_name=target.display_name,
+        role=target.role,
+        platform=target.platform,
+        sound_enabled=target.sound_enabled,
+        channels=[
+            ChannelOut(
+                id=ch.id,
+                channel_type=ch.channel_type,
+                enabled=ch.enabled,
+                linked=bool(ch.destination),
+            )
+            for ch in target.channels
         ],
     )
 

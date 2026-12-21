@@ -33,7 +33,7 @@ class AlertPayload:
 def build_osm_url(lat: float | None, lng: float | None) -> str | None:
     if lat is None or lng is None:
         return None
-    return f"https://www.openstreetmap.org/?mlat={lat}&mlon={lng}#map=16/{lat}/{lng}"
+    return f"https://www.google.com/maps/dir/?api=1&destination={lat},{lng}"
 
 
 def resolve_target_channels(

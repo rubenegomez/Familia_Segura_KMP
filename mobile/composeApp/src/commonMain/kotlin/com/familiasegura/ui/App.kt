@@ -449,6 +449,9 @@ fun App() {
                                 onRemoveMember = { memberId ->
                                     repository.removeCircleMember(memberId)
                                 },
+                                onRenameMember = { memberId, newName ->
+                                    repository.updateCircleMemberName(memberId, newName)
+                                },
                                 onSwitchCircle = { circleId ->
                                     repository.switchCircle(circleId)
                                 },
@@ -482,6 +485,7 @@ fun App() {
                                 onSaveServerUrl = { repository.updateServerUrl(it) },
                                 onTestHealth = { repository.testHealth() },
                                 onFlushOutbox = { repository.flushOutboxNow() },
+                                onClearOutbox = { repository.clearPendingOutbox() },
                                 onDisableAdminMode = { repository.lockAdminMode() },
                                 onSaveTripRoutine = { dest, eta, hour, minute, mode, days, intervalDays, anchorEpochDay ->
                                     repository.saveTripRoutine(

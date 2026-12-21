@@ -15,11 +15,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Schedule
@@ -84,6 +84,7 @@ fun SettingsScreen(
     onSaveServerUrl: (String) -> Unit,
     onTestHealth: () -> Unit,
     onFlushOutbox: () -> Unit,
+    onClearOutbox: () -> Unit,
     onDisableAdminMode: () -> Unit,
     onSaveTripRoutine: (
         destPlace: Place,
@@ -108,6 +109,7 @@ fun SettingsScreen(
     val rowHeight = if (accessible) 64.dp else 56.dp
     var section by remember { mutableStateOf(SettingsSection.MENU) }
     var serverUrlDraft by remember(state.serverBaseUrl) { mutableStateOf(state.serverBaseUrl) }
+    var showConfirmClearOutbox by remember { mutableStateOf(false) }
 
     val circleRoutines = remember(state.tripRoutines, state.session) {
         state.tripRoutines.filter { it.circleId == state.session?.circleId }
@@ -281,14 +283,22 @@ fun SettingsScreen(
                         Text(state.healthSummary, style = MaterialTheme.typography.bodyMedium)
                     }
                     Text(
-                        "Eventos en cola offline: ${state.pendingOutboxCount}",
+                        "Avisos pendientes sin conexión: ${state.pendingOutboxCount}",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     OutlinedButton(
                         onClick = onFlushOutbox,
                         modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                     ) {
-                        Text("Sincronizar cola offline ahora")
+                        Text("Reintentar envío ahora")
+                    }
+                    if (state.pendingOutboxCount > 0) {
+                        TextButton(
+                            onClick = { showConfirmClearOutbox = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Descartar pendientes", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                     TextButton(
                         onClick = onDisableAdminMode,
@@ -304,16 +314,22 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("Sincronización", style = MaterialTheme.typography.titleLarge)
+                    Text("Avisos pendientes sin conexión", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Eventos pendientes por enviar: ${state.pendingOutboxCount}",
+                        "Tenés ${state.pendingOutboxCount} aviso(s) guardado(s) por falta de señal.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     OutlinedButton(
                         onClick = onFlushOutbox,
                         modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
                     ) {
-                        Text("Sincronizar pendientes ahora")
+                        Text("Reintentar envío ahora")
+                    }
+                    TextButton(
+                        onClick = { showConfirmClearOutbox = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Descartar pendientes", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -322,7 +338,7 @@ fun SettingsScreen(
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SettingsMenuRow(
-                    icon = Icons.Default.HelpOutline,
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
                     title = "Ver tutorial guiado",
                     subtitle = "Repaso rápido de viajes y SOS",
                     subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -348,6 +364,31 @@ fun SettingsScreen(
         ) {
             Text("Cerrar sesión en este dispositivo")
         }
+    }
+
+    if (showConfirmClearOutbox) {
+        AlertDialog(
+            onDismissRequest = { showConfirmClearOutbox = false },
+            title = { Text("Descartar avisos pendientes") },
+            text = {
+                Text("Se eliminarán los avisos guardados sin conexión que aún no se enviaron. ¿Querés continuar?")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmClearOutbox = false
+                        onClearOutbox()
+                    },
+                ) {
+                    Text("Descartar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearOutbox = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 }
 

@@ -33,6 +33,10 @@ private class FakeOutboxStore : OutboxStore {
             items[idx] = cur.copy(retryCount = cur.retryCount + 1L)
         }
     }
+
+    override fun clearAll() {
+        items.clear()
+    }
 }
 
 class OfflineOutboxTest {
@@ -72,6 +76,22 @@ class OfflineOutboxTest {
         allowSend = true
         assertEquals(2, processor.flushPending())
         assertEquals(listOf("trips/t1/arrive", "sos/trigger"), sentOrder)
+        assertEquals(0, processor.pendingCount())
+    }
+
+    @Test
+    fun clearAllDiscardsPendingItems() = runTest {
+        val store = FakeOutboxStore()
+        val processor = OfflineOutboxProcessor(
+            store = store,
+            sender = object : OutboxSender {
+                override suspend fun send(endpoint: String, payloadJson: String): Boolean = false
+            },
+        )
+        processor.enqueue("trips/t1/arrive", "{}", 100L)
+        processor.enqueue("sos/trigger", "{}", 101L)
+        assertEquals(2, processor.pendingCount())
+        processor.clearAll()
         assertEquals(0, processor.pendingCount())
     }
 }

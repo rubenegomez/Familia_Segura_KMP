@@ -156,6 +156,7 @@ actual fun showLocalStatusBarNotification(
     body: String,
     isCritical: Boolean,
     playChime: Boolean,
+    mapUrl: String?,
 ) {
     val context = AndroidPlatformHolder.appContext
     ensureNotificationChannels(context)
@@ -210,6 +211,22 @@ actual fun showLocalStatusBarNotification(
                 "Detener alarma",
                 dismissPending,
             )
+        if (!mapUrl.isNullOrBlank()) {
+            val mapsIntent = Intent(Intent.ACTION_VIEW, Uri.parse(mapUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val mapsPending = PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID_SOS + 1,
+                mapsIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                android.R.drawable.ic_menu_directions,
+                "Cómo llegar",
+                mapsPending,
+            )
+        }
     } else {
         builder
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -229,6 +246,32 @@ actual fun showLocalStatusBarNotification(
     if (!isCritical && playChime) {
         SosAlarmPlayer.playTravelChimeOnly(context)
     }
+}
+
+actual fun openLocationInMaps(lat: Double, lng: Double, label: String?) {
+    val context = AndroidPlatformHolder.appContext
+    val navUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving")
+    val googleMapsIntent = Intent(Intent.ACTION_VIEW, navUri).apply {
+        setPackage("com.google.android.apps.maps")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(googleMapsIntent) }.isSuccess) {
+        return
+    }
+    val geoLabel = Uri.encode(label?.takeIf { it.isNotBlank() } ?: "Ubicación")
+    val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng($geoLabel)")).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(geoIntent) }.isSuccess) {
+        return
+    }
+    val webIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng"),
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(webIntent) }
 }
 
 actual fun pickDeviceContact(onResult: (PickedContact?) -> Unit) {

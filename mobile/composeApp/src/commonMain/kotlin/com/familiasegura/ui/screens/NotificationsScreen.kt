@@ -2,6 +2,8 @@ package com.familiasegura.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
@@ -35,8 +38,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.familiasegura.data.repo.AppUiState
+import com.familiasegura.platform.openLocationInMaps
 import com.familiasegura.ui.theme.LocalAccessibleMode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsScreen(
     state: AppUiState,
@@ -156,8 +161,29 @@ fun NotificationsScreen(
                                 color = contentColor.copy(alpha = 0.85f),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (alert.mapUrl != null) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val hasCoords = alert.lat != null && alert.lng != null
+                            if (hasCoords) {
+                                val openMaps: () -> Unit = {
+                                    openLocationInMaps(alert.lat!!, alert.lng!!, alert.senderName)
+                                }
+                                if (alert.type == "SOS" || alert.type == "OVERDUE") {
+                                    Button(onClick = openMaps) {
+                                        Icon(Icons.Default.Directions, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Cómo llegar (Maps)")
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = openMaps) {
+                                        Icon(Icons.Default.Directions, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Cómo llegar (Maps)")
+                                    }
+                                }
+                            } else if (alert.mapUrl != null) {
                                 OutlinedButton(
                                     onClick = { runCatching { uriHandler.openUri(alert.mapUrl) } },
                                 ) {

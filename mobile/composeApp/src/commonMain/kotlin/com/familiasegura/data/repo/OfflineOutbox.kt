@@ -15,6 +15,7 @@ interface OutboxStore {
     fun listPending(): List<OutboxItem>
     fun delete(id: Long)
     fun incrementRetry(id: Long)
+    fun clearAll()
 }
 
 interface OutboxSender {
@@ -49,6 +50,10 @@ class SqlDelightOutboxStore(
     override fun incrementRetry(id: Long) {
         queries.incrementOutboxRetry(id)
     }
+
+    override fun clearAll() {
+        queries.clearOutbox()
+    }
 }
 
 /**
@@ -65,6 +70,10 @@ class OfflineOutboxProcessor(
     }
 
     fun pendingCount(): Int = store.listPending().size
+
+    fun clearAll() {
+        store.clearAll()
+    }
 
     suspend fun flushPending(): Int {
         var sentCount = 0

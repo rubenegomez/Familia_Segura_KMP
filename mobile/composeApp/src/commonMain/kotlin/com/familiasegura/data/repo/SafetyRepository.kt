@@ -23,6 +23,7 @@ import com.familiasegura.data.remote.TripDto
 import com.familiasegura.data.remote.TripHeartbeatDto
 import com.familiasegura.data.remote.TripStartDto
 import com.familiasegura.data.remote.UpdateDeviceDto
+import com.familiasegura.data.remote.UpdateMemberDto
 import com.familiasegura.domain.model.ActiveTripState
 import com.familiasegura.domain.model.AppPreferences
 import com.familiasegura.domain.model.EmergencyContact
@@ -878,6 +879,52 @@ class SafetyRepository(
         }
     }
 
+    fun updateCircleMemberName(memberId: String, newDisplayName: String) {
+        val clean = newDisplayName.trim()
+        if (clean.isEmpty()) return
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            runCatching {
+                api.updateCircleMember(memberId, UpdateMemberDto(displayName = clean))
+            }.onSuccess { updated ->
+                val curSession = _uiState.value.session
+                if (curSession != null && memberId == curSession.memberId) {
+                    val updatedSession = curSession.copy(displayName = updated.displayName)
+                    val prefs = _uiState.value.preferences
+                    queries.upsertSession(
+                        circle_id = updatedSession.circleId,
+                        circle_name = updatedSession.circleName,
+                        member_id = updatedSession.memberId,
+                        display_name = updatedSession.displayName,
+                        role = updatedSession.role,
+                        accessible_mode = if (prefs.accessibleMode) 1L else 0L,
+                        sound_enabled = if (prefs.soundEnabled) 1L else 0L,
+                    )
+                    val updatedCircles = _uiState.value.savedCircles.map { acc ->
+                        if (acc.circleId == updatedSession.circleId && acc.memberId == updatedSession.memberId) {
+                            acc.copy(displayName = updated.displayName)
+                        } else {
+                            acc
+                        }
+                    }
+                    saveSavedCircles(updatedCircles)
+                    _uiState.update {
+                        it.copy(
+                            session = updatedSession,
+                            savedCircles = updatedCircles,
+                        )
+                    }
+                }
+                syncAllInternal()
+                _uiState.update {
+                    it.copy(isLoading = false, infoMessage = "Nombre actualizado")
+                }
+            }.onFailure { err ->
+                _uiState.update { it.copy(isLoading = false, errorMessage = readableError(err)) }
+            }
+        }
+    }
+
     fun createExternalContact(displayName: String, channelType: String) {
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
@@ -1400,6 +1447,16 @@ class SafetyRepository(
         }
     }
 
+    fun clearPendingOutbox() {
+        outbox.clearAll()
+        _uiState.update {
+            it.copy(
+                pendingOutboxCount = 0,
+                infoMessage = "Avisos pendientes descartados",
+            )
+        }
+    }
+
     private fun loadInitialSavedCircles(): List<SavedCircleAccount> {
         val rawJson = secureStorage.getSavedCirclesJson() ?: return emptyList()
         return runCatching { json.decodeFromString<List<SavedCircleAccount>>(rawJson) }
@@ -1471,7 +1528,7 @@ class SafetyRepository(
         val msg = when (val st = _uiState.value.safetyState) {
             is SafetyState.TripActive -> {
                 val loc = st.lastSample?.let {
-                    " Ubicación actual: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
+                    " Ubicación actual: https://www.google.com/maps/search/?api=1&query=${it.lat},${it.lng}"
                 } ?: ""
                 val etaText = formatEtaLabel(st.trip.etaMinutes)
                 if (st.trip.isOpenDestination && st.trip.destLabel == "Destino libre") {
@@ -1491,7 +1548,7 @@ class SafetyRepository(
 
             is SafetyState.TripArrived -> {
                 val loc = st.arrivedPoint?.let {
-                    " Ubicación: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
+                    " Ubicación: https://www.google.com/maps/search/?api=1&query=${it.lat},${it.lng}"
                 } ?: ""
                 if (st.wasOpenDestination && st.destLabel == "Destino libre") {
                     "[Familia Segura] Hola, soy $name ($circleName). ¡Ya llegué bien!$loc"
@@ -1513,7 +1570,7 @@ class SafetyRepository(
             else -> null
         }
         val loc = sample?.let {
-            " Ubicación: https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=16/${it.lat}/${it.lng}"
+            " Cómo llegar: https://www.google.com/maps/dir/?api=1&destination=${it.lat},${it.lng}"
         } ?: ""
         val message = "[Familia Segura] ¡ALERTA SOS! Soy $name ($circleName), necesito ayuda urgente.$loc"
         if (target == null) {

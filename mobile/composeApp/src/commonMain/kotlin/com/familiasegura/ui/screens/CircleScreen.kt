@@ -17,13 +17,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +60,7 @@ fun CircleScreen(
     onRotateCode: () -> Unit,
     onCreateExternalContact: (displayName: String, channelType: String) -> Unit,
     onRemoveMember: (memberId: String) -> Unit,
+    onRenameMember: (memberId: String, newDisplayName: String) -> Unit,
     onSwitchCircle: (circleId: String) -> Unit,
     onCreateAnotherCircle: (circleName: String, displayName: String) -> Unit,
     onJoinAnotherCircle: (inviteCode: String, displayName: String) -> Unit,
@@ -73,6 +78,7 @@ fun CircleScreen(
 
     var copiedFeedback by remember { mutableStateOf<String?>(null) }
     var memberPendingDelete by remember { mutableStateOf<MemberDto?>(null) }
+    var memberPendingRename by remember { mutableStateOf<MemberDto?>(null) }
     var circlePendingLeave by remember { mutableStateOf<SavedCircleAccount?>(null) }
     var showManageCirclesDialog by remember { mutableStateOf(false) }
     var showAddCircleDialog by remember { mutableStateOf(false) }
@@ -82,6 +88,10 @@ fun CircleScreen(
     var externalSelectedPhone by remember { mutableStateOf<String?>(null) }
     var dialogInitialModeCreate by remember { mutableStateOf(true) }
     var dialogInitialInviteCode by remember { mutableStateOf("") }
+
+    LaunchedEffect(state.session?.circleId) {
+        onRefreshCircle()
+    }
 
     LaunchedEffect(pendingJoinCode) {
         if (!pendingJoinCode.isNullOrBlank()) {
@@ -341,8 +351,9 @@ fun CircleScreen(
                         Text("Generar enlace de invitación")
                     }
 
-                    if (showGeneratedLink && currentLink != null) {
-                        val clickableUrl = currentLink.webPushUrl ?: currentLink.telegramUrl
+                    val linkToShow = if (showGeneratedLink) currentLink else null
+                    if (linkToShow != null) {
+                        val clickableUrl = linkToShow.webPushUrl ?: linkToShow.telegramUrl
                         val sender = state.session?.displayName ?: "Tu familiar"
                         val cName = state.circle?.name ?: state.session?.circleName ?: "Familia Segura"
                         Card(
@@ -356,7 +367,7 @@ fun CircleScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    "Enlace listo (${currentLink.channelType})",
+                                    "Enlace listo (${linkToShow.channelType})",
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 if (clickableUrl != null) {
@@ -371,7 +382,7 @@ fun CircleScreen(
                                             onClick = { runCatching { uriHandler.openUri(clickableUrl) } },
                                         ) {
                                             Text(
-                                                if (currentLink.channelType == "TELEGRAM") "Abrir Telegram"
+                                                if (linkToShow.channelType == "TELEGRAM") "Abrir Telegram"
                                                 else "Abrir enlace",
                                             )
                                         }
@@ -405,11 +416,11 @@ fun CircleScreen(
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                     SelectionContainer {
-                                        Text("Token: ${currentLink.linkToken}", style = MaterialTheme.typography.bodyMedium)
+                                        Text("Token: ${linkToShow.linkToken}", style = MaterialTheme.typography.bodyMedium)
                                     }
                                     OutlinedButton(
                                         onClick = {
-                                            clipboard.setText(AnnotatedString(currentLink.linkToken))
+                                            clipboard.setText(AnnotatedString(linkToShow.linkToken))
                                             dialogCopiedMsg = "Token copiado"
                                         },
                                         modifier = Modifier.fillMaxWidth().heightIn(min = btnHeight),
@@ -437,6 +448,41 @@ fun CircleScreen(
                     },
                 ) {
                     Text("Cerrar")
+                }
+            },
+        )
+    }
+
+    if (memberPendingRename != null) {
+        val target = memberPendingRename!!
+        var nameDraft by remember(target.id) { mutableStateOf(target.displayName) }
+        AlertDialog(
+            onDismissRequest = { memberPendingRename = null },
+            title = { Text("Editar nombre") },
+            text = {
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    label = { Text("Nombre visible en el círculo") },
+                    colors = familiaTextFieldColors(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = nameDraft.isNotBlank() && !state.isLoading,
+                    onClick = {
+                        memberPendingRename = null
+                        onRenameMember(target.id, nameDraft)
+                    },
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { memberPendingRename = null }) {
+                    Text("Cancelar")
                 }
             },
         )
@@ -554,28 +600,48 @@ fun CircleScreen(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    circle?.name ?: state.session?.circleName ?: "Mi Círculo",
-                    style = MaterialTheme.typography.titleLarge,
-                )
                 val code = circle?.inviteCode ?: "------"
-                SelectionContainer {
-                    Text("Código de invitación: $code", style = MaterialTheme.typography.titleLarge)
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(code))
-                            copiedFeedback = "Código $code copiado"
-                        },
-                        enabled = code != "------",
-                    ) {
-                        Text("Copiar código")
+                    SelectionContainer(modifier = Modifier.weight(1f)) {
+                        Text("Código: $code", style = MaterialTheme.typography.titleLarge)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(code))
+                                copiedFeedback = "Código $code copiado"
+                            },
+                            enabled = code != "------",
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copiar código")
+                        }
+                        if (state.session?.role == "ADMIN") {
+                            IconButton(
+                                onClick = {
+                                    copiedFeedback = null
+                                    onRotateCode()
+                                },
+                                enabled = !state.isLoading,
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Renovar código")
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = copiedFeedback ?: "Válido 24 h · se renueva automáticamente al vencer",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (copiedFeedback != null) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedButton(
                         onClick = {
                             val sender = state.session?.displayName ?: "Tu familiar"
@@ -586,8 +652,9 @@ fun CircleScreen(
                             )
                         },
                         enabled = code != "------",
+                        modifier = Modifier.weight(1f).heightIn(min = btnHeight),
                     ) {
-                        Text("Compartir por WhatsApp")
+                        Text("WhatsApp")
                     }
                     OutlinedButton(
                         onClick = {
@@ -604,23 +671,12 @@ fun CircleScreen(
                             }
                         },
                         enabled = code != "------",
+                        modifier = Modifier.weight(1f).heightIn(min = btnHeight),
                     ) {
                         Icon(Icons.Default.Contacts, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Invitar desde agenda")
+                        Text("Agenda")
                     }
-                    if (state.session?.role == "ADMIN") {
-                        OutlinedButton(onClick = onRotateCode, enabled = !state.isLoading) {
-                            Text("Rotar código")
-                        }
-                    }
-                }
-                if (copiedFeedback != null) {
-                    Text(
-                        copiedFeedback!!,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
                 }
             }
         }
@@ -664,6 +720,7 @@ fun CircleScreen(
                             "${ch.channelType} ($stateLabel)"
                         }
                     }
+                    val canRename = m.id == state.session?.memberId || state.session?.role == "ADMIN"
                     val canRemove = state.session?.role == "ADMIN" && m.id != state.session.memberId
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -678,18 +735,29 @@ fun CircleScreen(
                                 Text("${m.displayName} [${m.role}]", style = MaterialTheme.typography.titleMedium)
                                 Text(channelsDesc, style = MaterialTheme.typography.bodyMedium)
                             }
-                            if (canRemove) {
-                                TextButton(
-                                    onClick = { memberPendingDelete = m },
-                                    enabled = !state.isLoading,
-                                ) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Quitar miembro",
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Quitar", color = MaterialTheme.colorScheme.error)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (canRename) {
+                                    IconButton(
+                                        onClick = { memberPendingRename = m },
+                                        enabled = !state.isLoading,
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = "Editar nombre",
+                                        )
+                                    }
+                                }
+                                if (canRemove) {
+                                    IconButton(
+                                        onClick = { memberPendingDelete = m },
+                                        enabled = !state.isLoading,
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Quitar miembro",
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
                                 }
                             }
                         }

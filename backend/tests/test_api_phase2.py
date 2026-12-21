@@ -351,7 +351,7 @@ def test_sos_trigger_ack_and_cancel(harness: ApiHarness) -> None:
     assert len(sos_deliveries) == 1
     assert sos_deliveries[0][0] == m1["member_id"]
     assert sos_deliveries[0][2].is_critical is True
-    assert "openstreetmap.org" in (sos_deliveries[0][2].map_url or "")
+    assert "google.com/maps/dir/?api=1&destination=" in (sos_deliveries[0][2].map_url or "")
 
     # Sofía confirma haber visto la alerta
     r_ack = c.post(
@@ -724,3 +724,90 @@ def test_open_destination_trip_lifecycle_uses_gps_and_not_zero_coords(harness: A
     assert arrived[0][2].lat == pytest.approx(-31.4201)
     assert arrived[0][2].lng == pytest.approx(-64.1888)
     assert "avisó que llegó bien" in arrived[0][2].body
+
+
+def test_expired_invite_code_auto_regenerates_on_get_circle(harness: ApiHarness) -> None:
+    c = harness.client
+    admin = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Familia", "display_name": "Rubén"},
+    ).json()
+    old_code = admin["invite_code"]
+
+    with harness.session_factory() as db:
+        circle = db.get(Circle, admin["circle_id"])
+        assert circle is not None
+        circle.invite_expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        db.commit()
+
+    resp_me = c.get("/api/familia/circles/me", headers=_auth_header(admin["auth_token"]))
+    assert resp_me.status_code == 200
+    data = resp_me.json()
+    assert data["invite_code"] != old_code
+    expires_at = datetime.fromisoformat(data["invite_expires_at"].replace("Z", "+00:00"))
+    assert expires_at > datetime.now(timezone.utc) + timedelta(hours=23)
+
+    resp_join = c.post(
+        "/api/familia/circles/join",
+        json={"invite_code": data["invite_code"], "display_name": "Laura"},
+    )
+    assert resp_join.status_code == 201
+
+
+def test_update_circle_member_name_permissions(harness: ApiHarness) -> None:
+    c = harness.client
+    admin = c.post(
+        "/api/familia/circles",
+        json={"circle_name": "Familia", "display_name": "Rubén"},
+    ).json()
+    member = c.post(
+        "/api/familia/circles/join",
+        json={"invite_code": admin["invite_code"], "display_name": "Ana"},
+    ).json()
+    ext = c.post(
+        "/api/familia/circles/contacts/external",
+        headers=_auth_header(admin["auth_token"]),
+        json={"display_name": "Abu", "channel_type": "WEB_PUSH"},
+    ).json()
+
+    # Miembro puede editar su propio nombre
+    r_self = c.patch(
+        f"/api/familia/circles/members/{member['member_id']}",
+        headers=_auth_header(member["auth_token"]),
+        json={"display_name": "Ana María"},
+    )
+    assert r_self.status_code == 200
+    assert r_self.json()["display_name"] == "Ana María"
+
+    # Miembro NO puede editar el nombre del admin
+    r_forbidden = c.patch(
+        f"/api/familia/circles/members/{admin['member_id']}",
+        headers=_auth_header(member["auth_token"]),
+        json={"display_name": "Hack"},
+    )
+    assert r_forbidden.status_code == 403
+
+    # Admin puede editar su propio nombre y el de un contacto externo
+    r_admin_self = c.patch(
+        f"/api/familia/circles/members/{admin['member_id']}",
+        headers=_auth_header(admin["auth_token"]),
+        json={"display_name": "Rubén Gómez"},
+    )
+    assert r_admin_self.status_code == 200
+    assert r_admin_self.json()["display_name"] == "Rubén Gómez"
+
+    r_admin_ext = c.patch(
+        f"/api/familia/circles/members/{ext['member_id']}",
+        headers=_auth_header(admin["auth_token"]),
+        json={"display_name": "Abuela Rosa"},
+    )
+    assert r_admin_ext.status_code == 200
+    assert r_admin_ext.json()["display_name"] == "Abuela Rosa"
+
+    names = {
+        m["id"]: m["display_name"]
+        for m in c.get("/api/familia/circles/me", headers=_auth_header(admin["auth_token"])).json()["members"]
+    }
+    assert names[admin["member_id"]] == "Rubén Gómez"
+    assert names[member["member_id"]] == "Ana María"
+    assert names[ext["member_id"]] == "Abuela Rosa"

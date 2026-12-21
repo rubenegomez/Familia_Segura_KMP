@@ -80,6 +80,10 @@ class UpdateDeviceRequest(BaseModel):
     fcm_token: str | None = Field(default=None, max_length=512)
 
 
+class UpdateMemberRequest(BaseModel):
+    display_name: str = Field(..., min_length=1, max_length=80)
+
+
 class PlaceCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     category: Literal["HOME", "WORK", "RELATIVE", "FRIEND", "OTHER"] = "OTHER"

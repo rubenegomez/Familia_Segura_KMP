@@ -115,6 +115,11 @@ data class UpdateDeviceDto(
 )
 
 @Serializable
+data class UpdateMemberDto(
+    @SerialName("display_name") val displayName: String,
+)
+
+@Serializable
 data class PlaceCreateDto(
     val name: String,
     val category: String = "OTHER",

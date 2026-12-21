@@ -94,3 +94,6 @@ DELETE FROM pending_outbox WHERE id = ?;
 
 incrementOutboxRetry:
 UPDATE pending_outbox SET retry_count = retry_count + 1 WHERE id = ?;
+
+clearOutbox:
+DELETE FROM pending_outbox;

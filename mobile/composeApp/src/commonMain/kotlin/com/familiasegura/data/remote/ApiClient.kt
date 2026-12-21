@@ -107,6 +107,9 @@ class ApiClient(
         ensureSuccess(httpClient.delete { url(endpoint("circles/members/$memberId")) })
     }
 
+    suspend fun updateCircleMember(memberId: String, dto: UpdateMemberDto): MemberDto =
+        parseOrThrow(httpClient.patch { url(endpoint("circles/members/$memberId")); setBody(dto) })
+
     suspend fun updateMyDevice(dto: UpdateDeviceDto): MemberDto =
         parseOrThrow(httpClient.patch { url(endpoint("members/me/device")); setBody(dto) })
 
