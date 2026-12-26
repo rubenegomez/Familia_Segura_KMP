@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.familiasegura.AppBuildConfig
+import com.familiasegura.ads.isAdBlockerActivePlatform
 import com.familiasegura.data.repo.SafetyRepositoryHolder
 import com.familiasegura.domain.model.EmergencyContact
 import com.familiasegura.domain.trip.SafetyState
@@ -104,6 +106,17 @@ fun App() {
     var onboardingInviteCode by remember { mutableStateOf<String?>(null) }
     var circlePendingJoinCode by remember { mutableStateOf<String?>(null) }
     var showSplash by remember { mutableStateOf(true) }
+    var isAdBlockerDetected by remember { mutableStateOf(false) }
+    var adBlockerNoticeDismissed by remember { mutableStateOf(false) }
+    var adBlockerRecheckTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(AppBuildConfig.ADS_ENABLED, adBlockerRecheckTick) {
+        if (!AppBuildConfig.ADS_ENABLED) {
+            isAdBlockerDetected = false
+        } else {
+            isAdBlockerDetected = isAdBlockerActivePlatform()
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(700L)
@@ -517,6 +530,58 @@ fun App() {
                     val isEmergencyActive =
                         state.safetyState is SafetyState.SosCountdown ||
                             state.safetyState is SafetyState.SosActive
+                    if (AppBuildConfig.ADS_ENABLED &&
+                        isAdBlockerDetected &&
+                        !adBlockerNoticeDismissed &&
+                        !isEmergencyActive &&
+                        !showNotifications
+                    ) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFFFFF8E1),
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF57F17),
+                                    )
+                                    Text(
+                                        text = "Bloqueador de anuncios detectado",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF5D4037),
+                                    )
+                                }
+                                Text(
+                                    text = "Familia Segura se mantiene gratuita con banners no intrusivos. Tu botón SOS y tus viajes siguen funcionando con normalidad.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF5D4037),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    TextButton(onClick = { adBlockerRecheckTick++ }) {
+                                        Text("Reintentar")
+                                    }
+                                    TextButton(onClick = { adBlockerNoticeDismissed = true }) {
+                                        Text("Entendido")
+                                    }
+                                }
+                            }
+                        }
+                    }
                     AdBannerSlot(hidden = isEmergencyActive || showNotifications)
                 }
             }

@@ -75,7 +75,45 @@ fun resolveEffectiveBannerProvider(
     }
 }
 
+object AdBlockerEvaluator {
+    val AD_TEST_HOSTS = listOf(
+        "auction.unityads.unity3d.com",
+        "www.highrevenueformat.com",
+    )
+    const val CONTROL_HOST = "ellocodelpedal.duckdns.org"
+
+    private val SINKHOLE_IPS = setOf(
+        "0.0.0.0",
+        "127.0.0.1",
+        "::",
+        "::1",
+        "0:0:0:0:0:0:0:0",
+        "0:0:0:0:0:0:0:1",
+    )
+
+    fun isSinkholeIp(ip: String?): Boolean {
+        val normalized = ip?.trim()?.lowercase() ?: return false
+        return normalized in SINKHOLE_IPS
+    }
+
+    fun evaluateProbe(
+        adResolvedIps: List<String?>,
+        controlResolvedIp: String?,
+        hasValidatedInternet: Boolean,
+    ): Boolean {
+        if (!hasValidatedInternet) return false
+        if (adResolvedIps.any { isSinkholeIp(it) }) return true
+        val anyAdFailed = adResolvedIps.any { it == null }
+        if (anyAdFailed) {
+            return controlResolvedIp != null && !isSinkholeIp(controlResolvedIp)
+        }
+        return false
+    }
+}
+
 expect fun initAdsPlatform()
+
+expect suspend fun isAdBlockerActivePlatform(): Boolean
 
 @Composable
 expect fun UnifiedAdBanner(modifier: Modifier = Modifier)

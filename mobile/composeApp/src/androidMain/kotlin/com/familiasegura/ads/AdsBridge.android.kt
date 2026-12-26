@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Log
 import android.view.ViewGroup
@@ -14,6 +16,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.InetAddress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,6 +129,36 @@ object FamiliaUnityAdsManager {
 actual fun initAdsPlatform() {
     if (!AppBuildConfig.ADS_ENABLED) return
     FamiliaUnityAdsManager.init(AndroidPlatformHolder.appContext)
+}
+
+actual suspend fun isAdBlockerActivePlatform(): Boolean = withContext(Dispatchers.IO) {
+    if (!AppBuildConfig.ADS_ENABLED) return@withContext false
+    try {
+        val ctx = AndroidPlatformHolder.appContext
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val network = cm?.activeNetwork ?: return@withContext false
+        val caps = cm.getNetworkCapabilities(network) ?: return@withContext false
+        val hasValidatedInternet =
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (!hasValidatedInternet) return@withContext false
+
+        val resolvedIps = AdBlockerEvaluator.AD_TEST_HOSTS.map { host ->
+            runCatching { InetAddress.getByName(host).hostAddress }.getOrNull()
+        }
+        val controlIp = if (resolvedIps.any { it == null }) {
+            runCatching { InetAddress.getByName(AdBlockerEvaluator.CONTROL_HOST).hostAddress }.getOrNull()
+        } else {
+            null
+        }
+        AdBlockerEvaluator.evaluateProbe(
+            adResolvedIps = resolvedIps,
+            controlResolvedIp = controlIp,
+            hasValidatedInternet = true,
+        )
+    } catch (_: Exception) {
+        false
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
